@@ -97,6 +97,11 @@ used to identify a thread. A future footer slot can replace this narrow adapter.
   history boundary
   do not trigger futile older-history reads. Lifecycle invalidation
   prevents obsolete requests from restoring stale results, including failures.
+  Each caller awaits at most two generations. Repeated invalidation then returns
+  a retryable error rather than reconstructing history indefinitely; existing
+  footers remain and a later request can recover. The two load slots stay occupied
+  until their actual work settles. This bounds retries, not native work within
+  an individual timeline page or load.
 - Minute deadlines update only the live footer. Raw clock state never enters
   React. Equal historical snapshots skip formatting as well as DOM writes;
   local-date and UTC-offset changes invalidate cached calendar text. Hidden snapshots

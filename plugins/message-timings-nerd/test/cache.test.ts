@@ -60,3 +60,42 @@ test("many unique clients queue behind two global load slots", async () => {
   assert.deepEqual(await Promise.all(requests), ["a", "b", "c", "d"]);
   assert.equal(maximum, 2);
 });
+
+for (const fail of [false, true]) test(`continuous invalidation during ${fail ? "failed" : "successful"} loads ends one request without returning stale data`, async () => {
+  let calls = 0;
+  let changing = true;
+  const cache = createCache(async key => {
+    const value = ++calls;
+    await new Promise<void>(resolve => setImmediate(resolve));
+    // The fixture stops changing after ten passes so the pre-fix check also
+    // terminates. Real activity need not ever become quiet.
+    if (changing && value < 10) {
+      cache.invalidate(key);
+      if (fail) throw new Error("obsolete failure");
+    }
+    return value;
+  }, 60_000, 2, 1);
+  const results = await Promise.allSettled(Array.from({ length: 8 }, () => cache.get("a")));
+  assert.ok(results.every(result => result.status === "rejected" && /changed repeatedly/.test(String(result.reason))),
+    "obsolete generations must end with a retryable error, never stale output or unlimited reconstruction");
+  assert.equal(calls, 2, "concurrent clients share both attempts");
+  changing = false;
+  assert.equal(await cache.get("a"), 3, "a later request can recover with current data");
+  assert.equal(await cache.get("b"), 4, "the load slot is released after the bounded failure");
+});
+
+test("an invalidated key retries behind an already queued different key", async () => {
+  let release!: () => void;
+  const order: string[] = [];
+  const cache = createCache(async key => {
+    order.push(key);
+    if (order.length === 1) await new Promise<void>(resolve => { release = resolve; });
+    return key;
+  }, 60_000, 2, 1);
+  const a = cache.get("a");
+  const b = cache.get("b");
+  cache.invalidate("a");
+  release();
+  assert.deepEqual(await Promise.all([a, b]), ["a", "b"]);
+  assert.deepEqual(order, ["a", "b", "a"]);
+});

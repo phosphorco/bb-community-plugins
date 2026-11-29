@@ -1,5 +1,7 @@
 // Bounded request coalescing. Invalidated in-flight work cannot restore a stale
 // cache entry, and callers retry the new generation after success OR failure.
+// One caller can await at most two generations. A continuously changing thread
+// must not turn a single RPC into an unlimited history reconstruction loop.
 export function createCache<T>(load: (key: string) => Promise<T>, ttlMs = 2_000, limit = 32, concurrency = 2) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -40,7 +42,7 @@ export function createCache<T>(load: (key: string) => Promise<T>, ttlMs = 2_000,
       // would allow overlapping work for the same key on every invalidation.
     },
     async get(key: string): Promise<T> {
-      for (;;) {
+      for (let attempt = 0; attempt < 2; attempt++) {
         const current = entry(key);
         if (current.value !== undefined && current.expires > Date.now()) return current.value;
         if (!current.pending) {
@@ -61,6 +63,7 @@ export function createCache<T>(load: (key: string) => Promise<T>, ttlMs = 2_000,
           if (entries.get(key) === current && pending.generation === current.generation) throw error;
         }
       }
+      throw new Error("Thread timing history changed repeatedly; retry when the thread settles.");
     },
   };
 }
