@@ -5,17 +5,17 @@
 export function createCache<T>(load: (key: string) => Promise<T>, ttlMs = 2_000, limit = 32, concurrency = 2) {
   let active = 0;
   const waiting: (() => void)[] = [];
-  async function limitedLoad(key: string) {
+  async function limitedLoad(run: () => Promise<{ value: T; generation: number }>) {
     if (active < concurrency) active++;
     else await new Promise<void>(resolve => waiting.push(resolve));
-    try { return await load(key); }
+    try { return await run(); }
     finally {
       const next = waiting.shift();
       if (next) next(); // Transfer the occupied slot directly to the next load.
       else active--;
     }
   }
-  const entries = new Map<string, { value?: T; expires: number; generation: number; pending?: { generation: number; promise: Promise<T> } }>();
+  const entries = new Map<string, { value?: T; expires: number; generation: number; pending?: { generation: number; promise: Promise<{ value: T; generation: number }> } }>();
   function entry(key: string) {
     let value = entries.get(key);
     if (!value) {
@@ -47,18 +47,25 @@ export function createCache<T>(load: (key: string) => Promise<T>, ttlMs = 2_000,
         if (current.value !== undefined && current.expires > Date.now()) return current.value;
         if (!current.pending) {
           const generation = current.generation;
-          const promise = limitedLoad(key).then(value => {
-            if (entries.get(key) === current && current.generation === generation) {
-              current.value = value; current.expires = Date.now() + ttlMs;
+          const promise = limitedLoad(async () => {
+            // A queued reservation has not read anything. Fence successful
+            // data at actual FIFO admission, immediately before the load.
+            const readGeneration = current.generation;
+            return { value: await load(key), generation: readGeneration };
+          }).then(result => {
+            if (entries.get(key) === current && current.generation === result.generation) {
+              current.value = result.value; current.expires = Date.now() + ttlMs;
             }
-            return value;
+            return result;
           }).finally(() => { delete current.pending; });
+          // Keep the original observation for failures: queued invalidation
+          // must not remove the existing failure retry opportunity.
           current.pending = { generation, promise };
         }
         const pending = current.pending;
         try {
-          const value = await pending.promise;
-          if (entries.get(key) === current && pending.generation === current.generation) return value;
+          const result = await pending.promise;
+          if (entries.get(key) === current && result.generation === current.generation) return result.value;
         } catch (error) {
           if (entries.get(key) === current && pending.generation === current.generation) throw error;
         }
