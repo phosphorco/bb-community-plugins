@@ -99,3 +99,69 @@ test("an invalidated key retries behind an already queued different key", async 
   assert.deepEqual(await Promise.all([a, b]), ["a", "b"]);
   assert.deepEqual(order, ["a", "b", "a"]);
 });
+
+for (const failFirst of [false, true]) test(`queued invalidation preserves successful shared results${failFirst ? " after the existing failure retry" : " without repeating a current reconstruction"}`, async () => {
+  let release!: () => void;
+  let sourceGeneration = 0;
+  let bLoads = 0;
+  const order: string[] = [];
+  const coveredIds = Array.from({ length: 12 }, (_, i) => `row-${i}`);
+  const cache = createCache(async key => {
+    order.push(key);
+    if (key === "a") await new Promise<void>(resolve => { release = resolve; });
+    if (key === "b") {
+      bLoads++;
+      if (failFirst && bLoads === 1) throw new Error("first current read failed");
+    }
+    return { key, sourceGeneration, coveredIds };
+  }, 60_000, 3, 1);
+  const a = cache.get("a");
+  const clients = Array.from({ length: 8 }, () => cache.get("b"));
+  sourceGeneration = 1;
+  cache.invalidate("b");
+  clients.push(cache.get("b"));
+  const c = cache.get("c");
+  assert.equal(bLoads, 0, "the invalidated reservation has not read anything yet");
+  release();
+  const results = await Promise.all(clients);
+  await Promise.all([a, c]);
+  const expected = { key: "b", sourceGeneration: 1, coveredIds };
+  assert.ok(results.every(result => result === results[0]), "all clients share the same successful reconstruction");
+  assert.deepEqual(results[0], expected);
+  assert.deepEqual(await cache.get("b"), expected);
+  assert.equal(bLoads, failFirst ? 2 : 1, "queued invalidation must not waste an otherwise current successful reconstruction or remove a failure retry");
+  assert.deepEqual(order, failFirst ? ["a", "b", "c", "b"] : ["a", "b", "c"]);
+});
+
+for (const failOld of [false, true]) test(`queued invalidation does not bless a ${failOld ? "failed" : "successful"} read invalidated after it starts`, async () => {
+  let releaseA!: () => void;
+  let releaseB!: () => void;
+  let startedB!: () => void;
+  const bStarted = new Promise<void>(resolve => { startedB = resolve; });
+  let sourceGeneration = 0;
+  let bLoads = 0;
+  const order: string[] = [];
+  const cache = createCache(async key => {
+    order.push(key);
+    const snapshot = sourceGeneration;
+    if (key === "a") await new Promise<void>(resolve => { releaseA = resolve; });
+    if (key === "b" && ++bLoads === 1) {
+      startedB();
+      await new Promise<void>((resolve, reject) => { releaseB = () => failOld ? reject(new Error("obsolete read failed")) : resolve(); });
+    }
+    return { key, snapshot };
+  }, 60_000, 3, 1);
+  const a = cache.get("a");
+  const clients = Array.from({ length: 8 }, () => cache.get("b"));
+  sourceGeneration = 1; cache.invalidate("b");
+  releaseA(); await bStarted;
+  sourceGeneration = 2; cache.invalidate("b");
+  const c = cache.get("c");
+  releaseB();
+  const results = await Promise.all(clients);
+  await Promise.all([a, c]);
+  assert.ok(results.every(result => result === results[0]));
+  assert.deepEqual(results[0], { key: "b", snapshot: 2 });
+  assert.equal(bLoads, 2, "only work invalidated while queued can avoid the second read");
+  assert.deepEqual(order, ["a", "b", "c", "b"]);
+});

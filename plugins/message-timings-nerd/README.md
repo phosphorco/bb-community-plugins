@@ -97,6 +97,11 @@ used to identify a thread. A future footer slot can replace this narrow adapter.
   history boundary
   do not trigger futile older-history reads. Lifecycle invalidation
   prevents obsolete requests from restoring stale results, including failures.
+  Successful reads use the generation at actual FIFO admission, so an
+  invalidation while queued does not discard an otherwise current read and
+  reconstruct it again. Failures retain the original observation check and
+  its retry opportunity. Invalidation during a running read still requires a
+  current retry; queued clients continue to share the same pending request.
   Each caller awaits at most two generations. Repeated invalidation then returns
   a retryable error rather than reconstructing history indefinitely; existing
   footers remain and a later request can recover. The two load slots stay occupied
