@@ -61,12 +61,12 @@ jobs:
         shell: bash
         run: |
           mkdir sdk-artifacts candidate
-          archive='get-bb-plugin-sdk-0.6.52+phosphor.975e38f02f1a.sdk.12eb78c20820.tgz'
-          base='https://github.com/phosphorco/bb-fork/releases/download/sdk-0.6.52-phosphor.975e38f02f1a'
+          archive='get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz'
+          base='https://github.com/phosphorco/bb-fork/releases/download/sdk-0.6.207-phosphor.9fc30ffb.upgrade1'
           curl --fail --location "$base/$archive" --output "sdk-artifacts/$archive"
           curl --fail --location "$base/$archive.provenance.json" --output "sdk-artifacts/$archive.provenance.json"
-          printf '%s  %s\n' 'f9bca05575191c8e9be5bf8d641755dbea95cd00853869e9e472b428c366d5ae' "sdk-artifacts/$archive" | sha256sum --check
-          printf '%s  %s\n' '4b531f886692b34d66fb97bda8178f8d666a9bd3692d853379f45992d8591bb7' "sdk-artifacts/$archive.provenance.json" | sha256sum --check
+          printf '%s  %s\n' '6e8967320da1bb07227e78c4059fac3ef41c7b9960d555caa1c3e077cf4ffb0e' "sdk-artifacts/$archive" | sha256sum --check
+          printf '%s  %s\n' 'c07f6818cb30c307e3cd19c2d217f02ac8c88d19f97571443a5a473403947473' "sdk-artifacts/$archive.provenance.json" | sha256sum --check
       - name: Set up supported Node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
