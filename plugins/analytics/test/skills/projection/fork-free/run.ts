@@ -23,7 +23,7 @@ function harness() {
   let dimensions = { ...thread };
   const sdk = {
     skills: {
-      list: async ({ projectId }: { projectId: string }) => ({ skills: (projectId === threadB.projectId ? catalogB.entries : [...catalogSnapshot.entries, ...unreadableEntries]).map((entry) => ({ id: entry.skillId, name: entry.name, provider: entry.provider, scope: entry.scope, pluginId: entry.pluginId, filePath: entry.filePath, description: null, manageable: false, registrySkillId: null })) }),
+      list: async ({ projectId }: { projectId: string }) => ({ skills: (projectId === threadB.projectId ? catalogB.entries : [...catalogSnapshot.entries, ...unreadableEntries]).map((entry) => ({ id: entry.skillId, name: entry.name, providers: entry.provider === null ? ["codex", "claude-code"] : [entry.provider], scope: entry.scope, pluginId: entry.pluginId, filePath: entry.filePath, description: null, manageable: false, registrySkillId: null })) }),
       getContent: async ({ skillId, path }: { skillId: string; path: string }) => {
         assert.equal(path, "SKILL.md", "getContent accepts the relative main file, never an absolute path");
         if (unreadableEntries.some((entry) => entry.skillId === skillId)) throw new Error('HTTP 502: Path "SKILL.md" escapes read root');
@@ -69,6 +69,7 @@ assert.equal(first.commandCandidateCount, 2);
 assert.equal(first.capture.snapshot!.entries.length, catalogSnapshot.entries.length + unreadableEntries.length, "unreadable content does not remove exact list/listFiles catalog membership");
 for (const name of ["bb-deployment", "bb-on-this-machine"]) {
   const entry = first.capture.snapshot!.entries.find((candidate) => candidate.name === name)!;
+  assert.equal(entry.provider, null, `${name} shared provider applicability is not assigned to an arbitrary provider`);
   assert.equal(entry.contentRevision, null, `${name} keeps an unmeasured revision after the public path guard rejects content`);
   assert.equal(entry.contentBytes, null, `${name} keeps an unmeasured footprint after the public path guard rejects content`);
 }

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { unusedFooterContext } from './footer-context';
 import { createElement } from 'react';
 import { act, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
@@ -12,7 +13,7 @@ describe('native floating guide layout', () => {
     const slot = await renderSlot(app.appOverlays[0], {}, { pluginId: 'plugin-guide-for-nerds' });
     try {
       expect(document.querySelector('[data-guide-frame]')).toBeNull();
-      act(() => { app.sidebarFooterActions[0].run({ openSettings: vi.fn() }); });
+      act(() => { app.sidebarFooterActions[0].run(unusedFooterContext()); });
       await waitFor(() => expect(document.body.textContent).toContain('Guide content'));
       const frame = document.querySelector<HTMLElement>('[data-guide-frame]')!;
       expect(frame.getAttribute('data-bb-plugin')).toBe('plugin-guide-for-nerds');
@@ -23,7 +24,7 @@ describe('native floating guide layout', () => {
       expect(viewport.style.overflow).toBe('auto');
       expect(viewport.style.containerType).toBe('size');
       expect(document.body.style.overflow).toBe('');
-      act(() => { app.sidebarFooterActions[0].run({ openSettings: vi.fn() }); });
+      act(() => { app.sidebarFooterActions[0].run(unusedFooterContext()); });
       expect(document.querySelector('[data-guide-frame]')).toBeNull();
     } finally { slot.lifecycle.unmount(); }
   });

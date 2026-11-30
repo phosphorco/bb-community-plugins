@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { unusedFooterContext } from './test/footer-context';
 import { describe, expect, it, vi } from 'vitest';
 import { loadPluginApp } from '@get-bb/plugin-sdk/testing/app';
 import { GUIDE_TITLE, GUIDE_TOGGLE_EVENT } from './app';
@@ -14,7 +15,7 @@ describe('Nerd Guide registrations', () => {
   it('dispatches the namespaced toggle', () => {
     const listener = vi.fn();
     window.addEventListener(GUIDE_TOGGLE_EVENT, listener);
-    app.sidebarFooterActions[0].run({ openSettings: vi.fn() });
+    app.sidebarFooterActions[0].run(unusedFooterContext());
     expect(listener).toHaveBeenCalledOnce();
     window.removeEventListener(GUIDE_TOGGLE_EVENT, listener);
   });

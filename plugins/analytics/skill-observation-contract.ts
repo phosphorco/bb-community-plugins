@@ -280,7 +280,7 @@ export type PublicSkillScope =
 export interface PublicSkillCatalogEntry {
   skillId: string;
   name: string;
-  /** Nullable public sdk.skills.list provider field; null is meaningful. */
+  /** Unique provider applicability, or null for shared/multi-provider skills. */
   provider: string | null;
   scope: PublicSkillScope;
   pluginId: string | null;

@@ -186,7 +186,9 @@ export class ForkFreeSkillProjector {
           // A null footprint is explicit unknown measurement, never a missing
           // catalog member and never permission to read the server filesystem.
         }
-        entries.push({ skillId, name: listedEntry.name, provider: listedEntry.provider, scope: listedEntry.scope, pluginId: listedEntry.pluginId, filePath: listedEntry.filePath, contentRevision, contentBytes, registeredPaths, filesTruncated: false });
+        // Retained evidence has one provider dimension: shared applicability is
+        // null, never an arbitrary choice of the first eligible provider.
+        entries.push({ skillId, name: listedEntry.name, provider: listedEntry.providers.length === 1 ? listedEntry.providers[0]! : null, scope: listedEntry.scope, pluginId: listedEntry.pluginId, filePath: listedEntry.filePath, contentRevision, contentBytes, registeredPaths, filesTruncated: false });
       }
       entries.sort((left, right) => left.skillId.localeCompare(right.skillId));
       const identity = { trigger, capturedAtMs, projectId: context.projectId, environmentId: context.environmentId, entries };
