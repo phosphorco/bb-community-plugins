@@ -659,3 +659,11 @@ of the final stop remains uncertain and is recorded in stderr. New collectors ar
 issued by the normal observer workflow; recipe edits cannot repair an unknown
 mailbox or provider-lifecycle problem. The original three live stop causes remain
 unknown; synthetic diagnostic regressions do not establish those causes.
+
+Withdrawal recovery uses a partial SQLite index containing only findings whose
+`withdraw_pending` flag equals one. Quiet supervisor passes can therefore check
+pending cancellation work without scanning all retained evidence bodies. The
+query, page size, receipts and delivery state transitions are unchanged. Existing
+databases build the index once when the store opens; this scans retained findings
+and adds write-time index maintenance. That one-time migration cost belongs in
+any activation decision, and source tests do not establish a live latency gain.
