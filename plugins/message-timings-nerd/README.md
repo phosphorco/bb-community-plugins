@@ -151,3 +151,14 @@ RPC failure and automatic recovery. A scrolled visible row stayed at the same
 screen offset across refresh (0 px delta), and a narrow viewport had no horizontal
 overflow. These checks do not exhaust every prepend, search, or history-navigation
 sequence; the host DOM/measurement compatibility boundary still applies.
+
+Initial pane mounts use the same 2.1-second coalescing window as later updates.
+Activity truthfully shows Loading during that window; a pane closed before
+dispatch makes no timing-history request. A persistent visible pane still loads
+the complete bounded timing result, including coverage and partial-history
+indicators. Lifecycle bursts share the original deadline rather than postponing
+it. Hidden panes wait for visibility, and teardown clears the pending timer.
+Already-dispatched reads are not cancelled; their results cannot decorate a
+replacement pane. This avoids requests from brief mounts at the cost of delaying
+initial timing display; it does not bound reconstruction cost or establish a
+live navigation-latency improvement.
