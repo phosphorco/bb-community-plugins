@@ -29,14 +29,16 @@
     "branding": {
       "icon": "ListTree"
     },
-    "app": "./app.tsx"
+    "app": "./app.tsx",
+    "server": "./server.ts"
   },
   "files": [
     "dist/",
     "README.md",
     "LICENSE",
     "app.tsx",
-    "app.css"
+    "app.css",
+    "server.ts"
   ],
   "dependencies": {},
   "devDependencies": {
