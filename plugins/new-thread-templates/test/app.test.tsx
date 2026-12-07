@@ -6922,3 +6922,47 @@ test("assignment mismatches reject actor both operation IDs and null or explicit
     await t.close();
   }
 });
+
+
+for (const empty of [false, true]) {
+  test(`gallery waits for instance readiness before reporting an empty catalog (${empty ? "empty" : "populated"})`, async () => {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const t = await setup(false, (fixture) => {
+      if (empty) for (const entry of fixture.entries) entry.published = null;
+      const bootstrap = fixture.handlers["bb-identity.v1.bootstrap"]!;
+      fixture.handlers["bb-identity.v1.bootstrap"] = async (input) => {
+        await held;
+        return bootstrap(input);
+      };
+    });
+    try {
+      await waitFor(() => expect(t.fixture.calls.some((call) => call.method === "publishedCatalog")).toBe(true));
+      await act(async () => {});
+      expect(t.slot.queryByText("No published templates yet.")).toBeNull();
+      expect(t.slot.queryByText("Loading templates…")).not.toBeNull();
+      await act(async () => { release(); });
+      if (empty) await t.slot.findByText("No published templates yet.");
+      else {
+        const card = await t.slot.findByRole("button", { name: /PR Review/ });
+        await waitFor(() => expect((card as HTMLButtonElement).disabled).toBe(false));
+      }
+    } finally {
+      release();
+      await t.close();
+    }
+  });
+}
+
+test("gallery failed read never reports an empty publication and recovers automatically", async () => {
+  const t = await setup(false, (fixture) => { fixture.flags.catalogError = true; });
+  try {
+    await t.slot.findByRole("alert");
+    expect(t.slot.queryByText("No published templates yet.")).toBeNull();
+    t.fixture.flags.catalogError = false;
+    await t.slot.behavior.emitRealtime(TEMPLATES_CATALOG_CHANGED, {});
+    const card = await t.slot.findByRole("button", { name: /PR Review/ });
+    await waitFor(() => expect((card as HTMLButtonElement).disabled).toBe(false));
+    expect(t.slot.queryByRole("alert")).toBeNull();
+  } finally { await t.close(); }
+});

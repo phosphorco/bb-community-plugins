@@ -251,10 +251,12 @@ function TemplateGallery({
               Checking templates…
             </p>
           )}
-          {catalog.loading && !currentCatalog ? (
-            <p role="status" className="ntt-muted">
-              Loading templates…
-            </p>
+          {!currentCatalog ? (
+            catalog.error ? null : (
+              <p role="status" className="ntt-muted">
+                Loading templates…
+              </p>
+            )
           ) : matches.length ? (
             <div className="ntt-grid">
               {matches.map((template) => (
