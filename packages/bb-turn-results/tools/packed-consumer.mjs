@@ -29,7 +29,7 @@ try {
     const cwd = join(scratch, mode); mkdirSync(cwd);
     file(cwd, 'package.json', JSON.stringify({ name: `packed-results-${mode}`, private: true, version: '0.0.0', type: 'module' }));
     const peers = mode === 'core' ? [] : [...kitPeers, ...(mode === 'react' ? ['react@19.2.1', 'react-dom@19.2.1', '@types/react-dom@19.2.2', 'jsdom@27.4.0', '@types/jsdom@27.0.0', '@testing-library/react@16.3.2', 'recognition-old@npm:@phosphorco/bb-context-recognition@0.4.1'] : [])];
-    run('npm', ['install', '--ignore-scripts', '--omit=optional', '--no-audit', '--no-fund', archive, 'typescript@5.9.3', ...peers], cwd);
+    run('npm', ['install', '--ignore-scripts', '--omit=optional', ...(mode === 'testing' ? ['--omit=peer'] : []), '--no-audit', '--no-fund', archive, 'typescript@5.9.3', ...peers], cwd);
     file(cwd, 'tsconfig.json', JSON.stringify({ compilerOptions: { strict: true, skipLibCheck: false, noEmit: true, module: 'NodeNext', moduleResolution: 'NodeNext', target: 'ES2023', lib: ['ES2023', 'DOM'], types: [] }, files: ['probe.ts'] }));
     file(cwd, 'probe.ts', mode === 'core' ? `
 import {identityDigest, ContentBlockSchema, type ResultIdentity} from '@phosphorco/bb-turn-results';
