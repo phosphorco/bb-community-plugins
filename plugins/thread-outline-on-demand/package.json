@@ -1,0 +1,60 @@
+{
+  "name": "@phosphorco/bb-plugin-thread-outline-on-demand",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "description": "Navigate loaded messages immediately; request the full conversation outline explicitly.",
+  "author": "Phosphor",
+  "homepage": "https://github.com/phosphorco/bb-community-plugins/tree/main/plugins/thread-outline-on-demand#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/phosphorco/bb-community-plugins.git",
+    "directory": "plugins/thread-outline-on-demand"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "keywords": [
+    "bb",
+    "bb-plugin",
+    "outline"
+  ],
+  "engines": {
+    "bb": ">=0.50.1 <1.0.0",
+    "bbPluginSdk": ">=0.6.207"
+  },
+  "bb": {
+    "name": "Outline on demand",
+    "description": "Loaded-message navigation without an automatic whole-history outline read.",
+    "branding": {
+      "icon": "ListTree"
+    },
+    "app": "./app.tsx",
+    "server": "./server.ts"
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE",
+    "app.tsx",
+    "app.css",
+    "server.ts"
+  ],
+  "dependencies": {},
+  "devDependencies": {
+    "@get-bb/plugin-sdk": "https://github.com/phosphorco/bb-fork/releases/download/sdk-0.6.207-phosphor.9fc30ffb.upgrade1/get-bb-plugin-sdk-0.6.207%2Bphosphor.9fc30ffb.upgrade1.tgz",
+    "@testing-library/react": "^16.3.2",
+    "@types/jsdom": "^21.1.7",
+    "@types/node": "^22",
+    "@types/react": "19.2.2",
+    "jsdom": "^26.1.0",
+    "react": "19.2.1",
+    "react-dom": "19.2.1",
+    "typescript": "^5.9.3"
+  },
+  "scripts": {
+    "build": "node ../../tools/bb-target-cli.mjs plugin build .",
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  }
+}
