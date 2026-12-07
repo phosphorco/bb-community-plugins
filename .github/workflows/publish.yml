@@ -344,6 +344,7 @@ jobs:
         shell: bash
         env:
           RELEASE_VERSION: ${{ steps.release.outputs.version }}
+          BB_TURN_RESULTS_SDK_ARCHIVE: ${{ github.workspace }}/../sdk-artifacts/get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz
         run: |
           npm run verify:packed --workspace @phosphorco/bb-turn-results
           case "$RELEASE_VERSION" in

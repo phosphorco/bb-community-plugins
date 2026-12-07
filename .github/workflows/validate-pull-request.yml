@@ -155,6 +155,8 @@ jobs:
         run: npm pack --dry-run --ignore-scripts --workspace @phosphorco/bb-turn-results
 
       - name: Verify BB Turn Results archive and entry peers
+        env:
+          BB_TURN_RESULTS_SDK_ARCHIVE: ${{ github.workspace }}/../sdk-artifacts/get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz
         run: npm run verify:packed --workspace @phosphorco/bb-turn-results
 
       - name: Inspect BB Markdown package
