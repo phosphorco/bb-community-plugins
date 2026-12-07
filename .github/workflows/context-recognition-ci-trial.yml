@@ -1,0 +1,65 @@
+name: Context Recognition CI trial
+
+on:
+  push:
+    branches: [bb/ci-bb-community-context-pin-vm8an8b5vc]
+
+permissions:
+  contents: read
+
+jobs:
+  context-recognition:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the candidate
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 3
+
+      - name: Acquire the exact fork SDK release artifact
+        # SDK archives are retained outside Git. Verify immutable selected bytes.
+        shell: bash
+        run: |
+          mkdir -p ../sdk-artifacts
+          archive='get-bb-plugin-sdk-0.6.207+phosphor.9fc30ffb.upgrade1.tgz'
+          base='https://github.com/phosphorco/bb-fork/releases/download/sdk-0.6.207-phosphor.9fc30ffb.upgrade1'
+          curl --fail --location --retry 3 "$base/$archive" --output "../sdk-artifacts/$archive"
+          curl --fail --location --retry 3 "$base/$archive.provenance.json" --output "../sdk-artifacts/$archive.provenance.json"
+          printf '%s  %s\n' '6e8967320da1bb07227e78c4059fac3ef41c7b9960d555caa1c3e077cf4ffb0e' "../sdk-artifacts/$archive" | sha256sum --check
+          printf '%s  %s\n' 'c07f6818cb30c307e3cd19c2d217f02ac8c88d19f97571443a5a473403947473' "../sdk-artifacts/$archive.provenance.json" | sha256sum --check
+
+      - name: Set up Node and npm
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build Context Recognition
+        run: npm run build --workspace @phosphorco/bb-context-recognition
+
+      - name: Reproduce the exact previous packaging failure
+        shell: bash
+        run: |
+          file=packages/bb-context-recognition/test/packaging.test.mjs
+          git show c8c9900893a712a2f5a627425b55af9245cad8ea:"$file" > "$file"
+          trap 'git restore -- "$file"' EXIT
+          status=0
+          node --test --test-name-pattern '^all entries self-resolve' "$file" > "$RUNNER_TEMP/context-control.log" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/context-control.log"
+          test "$status" -eq 1
+          grep -q '^✖ all entries self-resolve' "$RUNNER_TEMP/context-control.log"
+          grep -q 'sdk-0.6.164-phosphor.df9619d8.upgrade1' "$RUNNER_TEMP/context-control.log"
+          grep -q 'sdk-0.6.207-phosphor.9fc30ffb.upgrade1' "$RUNNER_TEMP/context-control.log"
+
+      - name: Run the complete Context Recognition test suite
+        run: npm run test --workspace @phosphorco/bb-context-recognition
+
+      - name: Typecheck Context Recognition
+        run: npm run typecheck --workspace @phosphorco/bb-context-recognition
+
+      - name: Check Context Recognition release gates offline
+        run: python3 .github/scripts/test-context-recognition-publish.py
