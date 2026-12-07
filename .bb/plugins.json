@@ -5,6 +5,7 @@
   "plugins": [
     { "name": "bb-subscribe-to-anything", "source": "./plugins/bb-subscribe-to-anything" },
     { "name": "compact-display", "source": "./plugins/compact-display" },
+    { "name": "thread-outline-on-demand", "source": "./plugins/thread-outline-on-demand" },
     { "name": "message-timings-nerd", "source": "./plugins/message-timings-nerd" },
     { "name": "people-accounts", "source": "./plugins/people-accounts" },
     { "name": "cross-references", "source": "./plugins/cross-references" },
