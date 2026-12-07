@@ -69,7 +69,9 @@ function TimingMount({ threadId }: ExperimentalThreadHeaderRowProps) {
     function visible() { if (!document.hidden) request(); }
     refreshRef.current = request;
     document.addEventListener("visibilitychange", visible);
-    void load();
+    // Let navigation settle through the same bounded coalescing window as
+    // later updates. A pane closed before dispatch needs no history read.
+    request();
     return () => {
       disposed = true;
       clearTimeout(timer);
