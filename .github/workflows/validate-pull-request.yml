@@ -4,7 +4,7 @@ on:
   pull_request:
   push:
     branches:
-      - main
+      - bb/ci-community-*-pkv9tkg8jh
 
 permissions:
   contents: read
