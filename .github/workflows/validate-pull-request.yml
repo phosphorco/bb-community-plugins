@@ -88,6 +88,8 @@ jobs:
           npm rebuild --prefix plugins/turn-result-images/node_modules/bun --workspaces=false
 
       - name: Test
+        env:
+          BB_TEMPLATES_PARALLEL_TESTS: "1"
         run: npm run test
 
       - name: Retain Templates browser failure diagnostics
