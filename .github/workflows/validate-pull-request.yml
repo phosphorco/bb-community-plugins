@@ -17,6 +17,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Acquire the exact fork SDK release artifact
+        id: fork-sdk
         # SDK archives are retained outside Git. Verify immutable selected bytes.
         shell: bash
         run: |
@@ -27,6 +28,7 @@ jobs:
           curl --fail --location --retry 3 "$base/$archive.provenance.json" --output "../sdk-artifacts/$archive.provenance.json"
           printf '%s  %s\n' '6e8967320da1bb07227e78c4059fac3ef41c7b9960d555caa1c3e077cf4ffb0e' "../sdk-artifacts/$archive" | sha256sum --check
           printf '%s  %s\n' 'c07f6818cb30c307e3cd19c2d217f02ac8c88d19f97571443a5a473403947473' "../sdk-artifacts/$archive.provenance.json" | sha256sum --check
+          printf 'archive=%s\n' "$(realpath "../sdk-artifacts/$archive")" >> "$GITHUB_OUTPUT"
 
       - name: Set up Node and npm
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -157,6 +159,8 @@ jobs:
         run: npm pack --dry-run --ignore-scripts --workspace @phosphorco/bb-turn-results
 
       - name: Verify BB Turn Results archive and entry peers
+        env:
+          BB_TURN_RESULTS_SDK_ARCHIVE: ${{ steps.fork-sdk.outputs.archive }}
         run: npm run verify:packed --workspace @phosphorco/bb-turn-results
 
       - name: Inspect BB Markdown package
