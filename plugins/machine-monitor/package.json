@@ -48,6 +48,7 @@
     "assets/",
     "server.ts",
     "app.tsx",
+    "composer-disk-warning.tsx",
     "app.css",
     "attachments.tsx",
     "host.ts",

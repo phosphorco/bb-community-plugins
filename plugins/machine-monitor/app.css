@@ -292,3 +292,43 @@
   .machine-monitor__metrics, .machine-monitor__directories > ol, .machine-monitor__memory-pressure dl, .machine-monitor__machine-facts { grid-template-columns: 1fr; }
   .machine-monitor__fleet-picker > ol { grid-template-columns: 1fr; }
 }
+.machine-monitor-disk-warning { font-size: 12px; line-height: 1.4; }
+.machine-monitor-disk-warning > summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 5px 8px;
+  list-style: none;
+  color: var(--foreground);
+  cursor: pointer;
+}
+.machine-monitor-disk-warning > summary::-webkit-details-marker { display: none; }
+.machine-monitor-disk-warning__chevron {
+  width: 0;
+  height: 0;
+  flex: none;
+  border-block: 4px solid transparent;
+  border-inline-start: 5px solid var(--muted-foreground);
+}
+.machine-monitor-disk-warning[open] .machine-monitor-disk-warning__chevron { transform: rotate(90deg); }
+.machine-monitor-disk-warning__host {
+  flex: 1 1 0;
+  min-width: min(8ch, 30%);
+  overflow: hidden;
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+}
+.machine-monitor-disk-warning__label { overflow-wrap: anywhere; }
+.machine-monitor-disk-warning__details {
+  display: grid;
+  gap: 4px;
+  padding: 3px 8px 8px;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.machine-monitor-disk-warning__details p { margin: 0; }
+.machine-monitor-disk-warning__actions { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.machine-monitor-disk-warning__actions button { color: var(--foreground); text-decoration: underline; cursor: pointer; }
+.machine-monitor-disk-warning :is(summary, button):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

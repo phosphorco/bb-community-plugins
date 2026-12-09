@@ -10,6 +10,7 @@ import {
 } from "@get-bb/plugin-sdk/app";
 
 import { MachineMonitorReferences } from "./attachments.tsx";
+import { ComposerDiskWarning } from "./composer-disk-warning.tsx";
 import {
   FleetClient,
   fleetGenerationMatches,
@@ -1554,6 +1555,11 @@ function MachineMonitorIcon({ className }: { className?: string }) {
 }
 
 export default definePluginApp((app) => {
+  app.composer.customize({
+    id: "machine-monitor-disk-warning",
+    scopes: ["new-thread", "thread"],
+    banners: [{ id: "disk-observation", chrome: "bare", component: ComposerDiskWarning }],
+  });
   app.experimental_icons.register({ name: "machine-monitor/fleet-health", component: MachineMonitorIcon });
   app.slots.navPanel({
     id: "machine-monitor",
