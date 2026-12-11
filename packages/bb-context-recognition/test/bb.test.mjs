@@ -25,6 +25,8 @@ test('native errors require literal status and body combinations', () => {
     [{ status: 404, body: { error: { code: 'unknown_method' } } }, 'absent'],
     [{ status: 404, code: 'unknown_method', body: 'not_found' }, 'host-incompatible'],
     [{ status: 404, body: 'Unknown plugin missing' }, 'vanished'],
+    [{ status: 404, body: { ok: false, error: { code: 'plugin_not_found', message: 'unknown plugin "missing"' } } }, 'vanished'],
+    [{ status: 503, body: { ok: false, error: { code: 'plugin_not_running', message: 'plugin "p" is not running (status: starting)' } } }, 'unavailable'],
     [{ status: 404, body: { error: 'Unknown plugin missing' } }, 'host-incompatible'],
     [{ status: 503, body: 'Plugin p not running (status: disabled)' }, 'unavailable'],
     [{ status: 503, body: { error: 'not running (status: disabled)' } }, 'transient'],

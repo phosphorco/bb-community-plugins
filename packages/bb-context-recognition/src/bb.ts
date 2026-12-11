@@ -47,10 +47,12 @@ export function classifyRecognitionError(error: unknown): RecognitionErrorKind {
     ? (body as { error?: { code?: unknown } }).error?.code : undefined;
   if (e?.status === 404) {
     if (code === 'unknown_method') return 'absent';
+    if (code === 'plugin_not_found') return 'vanished';
     if (typeof body === 'string' && /unknown plugin/i.test(body)) return 'vanished';
     return 'host-incompatible';
   }
   if (e?.status === 503 && typeof body === 'string' && /not running \(status: [^)]+\)/.test(body)) return 'unavailable';
+  if (e?.status === 503 && code === 'plugin_not_running') return 'unavailable';
   if (e?.status === 401 || e?.status === 403) return 'unauthorized';
   if ((e?.status === 400 && code === 'invalid_input') || (e?.status === 500 && code === 'invalid_output')) return 'incompatible';
   if (e?.status === 500) return 'error';
