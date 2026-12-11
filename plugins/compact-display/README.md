@@ -28,7 +28,7 @@ The rule does not disable pinch zoom or change the native composer expansion.
 | 1080–1439px | 1080px |
 | 1440px and above | 1440px |
 
-The named `bb-compact-thread` inline-size container measures each thread window,
+BB's native `thread-pane` container measures each thread window,
 so sidebars and split panes count against the available space. Both conversation
 and composer use the same breakpoints, without viewport listeners or observers.
 
@@ -53,7 +53,7 @@ independently exposes native rail controls after eight seconds from application
 to that navigation element. The preparation status has its own footer slot.
 Existing native focus also exposes the rail. No native button is replaced.
 
-This uses `data-testid="app-nav-rail"`, its primary navigation landmark,
+This uses `data-testid="app-nav-rail"` (in BB 0.52 the rail element directly contains its button list; there is no inner navigation landmark),
 `data-nav-rail-item` and real button `aria-busy` semantics. The two plugins share
 only a documented presentation handshake through `--bb-rail-preparation` and
 `data-bb-rail-*` attributes. Sidebar Sync retains identity and layout ownership.
@@ -83,8 +83,8 @@ The override dependencies are:
 
 | Rule | BB DOM dependency | Interaction |
 | --- | --- | --- |
-| Update-ready notification | `[data-sidebar="sidebar"]` links to `/settings/update` or `/settings/updates` with `data-testid="sidebar-updates-badge-*"`; progress uses `[data-icon="Loading"]` | Hides ready notification badges after settings load; keeps running-update progress, Updates navigation, and the settings page available. Older UI without the badge marker is not covered. |
-| Thread/composer maximum | `data-thread-window` and the `max-w-[760px]` class | Establishes a named inline-size container and caps both native columns at 760/1080/1440px together; excludes home/settings and uncapped embedded panels. |
+| Update-ready notification | `[data-sidebar="sidebar"]` links to `/settings/update` or `/settings/updates` with `data-testid="sidebar-updates-badge-*"` (older BB) or `data-testid="sidebar-update-button"` without `data-updating` (BB 0.52); progress uses `[data-icon="Loading"]` | Hides ready notification badges after settings load; keeps running-update progress, Updates navigation, and the settings page available. Older UI without the badge marker is not covered. |
+| Thread/composer maximum | `data-thread-window`, its native `thread-pane` size container, and the `max-w-[760px]` class | Raises both native columns from 760px to 1080/1440px together; excludes home/settings and uncapped embedded panels. Must not set `container` properties on the thread window: BB uses `thread-pane` to compact the composer in panes up to 26rem tall. |
 | Composer spacing | `data-promptbox-action-row` | Reduces action-row padding for all composers. |
 | Composer height | `data-promptbox-editor-scroll`, `--bb-shell-height`, and `--composer-editor-available-height` | Caps height at the smaller of 30dvh minus 3rem, 30% of the corrected shell height minus 3rem, and BB's available editor height. Falls back to viewport units when no corrected height exists. Reduces top padding. |
 | Mobile typing size | Native `input`, `textarea`, `select`, and editable `contenteditable` attributes in the app document | Enforces a 16px floor with `!important` against compact field utilities; applies to coarse pointers in any orientation or widths below 768px. Does not enter iframe documents or shadow roots. |
