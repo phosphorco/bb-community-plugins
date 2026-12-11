@@ -103,25 +103,22 @@
       "fixtureClassAnchors": ["px-2 py-2", "px-2 pb-2"],
       "sources": [
         {
-          "path": "apps/app/src/components/sidebar/SidebarNavigationRegion.tsx",
+          "path": "apps/app/src/components/sidebar/SidebarNavigationCustomize.tsx",
           "anchors": [
-            "data-testid=\"sidebar-navigation-region\"",
-            "NavigationProvider",
-            "SidebarNavigationCustomize"
+            "data-testid=\"plugin-nav-sidebar-items\""
           ]
         },
         {
-          "path": "plugins/navigation/app/Navigation.tsx",
+          "path": "plugins/navigation/app/TopList.tsx",
           "anchors": [
-            "data-testid=\"plugin-nav-sidebar-items\"",
             "experimental_useSidebarNavigation"
           ]
         },
         {
-          "path": "apps/app/src/components/sidebar/SidebarNavigationRegion.test.tsx",
+          "path": "apps/app/src/components/sidebar/SidebarNavigationHost.test.tsx",
           "anchors": [
-            "routes Search through the quick palette without inline search UI",
-            "replaces a crashed provider with a reload placeholder"
+            "lets an installed plugin draw the navigation above the thread list from the shared model",
+            "replaces a crashing plugin provider with the bundled provider for the same placement"
           ]
         }
       ]

@@ -76,6 +76,12 @@ export function classifyResultsError(error: unknown): ResultsErrorKind {
   if (e?.status === 404 && code === 'unknown_method') return 'unknown-method';
   if (e?.status === 404 && (code === 'unknown_plugin' || typeof detail === 'string'
     && /^unknown plugin "[a-z][a-z0-9-]{0,63}"$/u.test(detail))) return 'unknown-plugin';
+  // BB 0.52 structured plugin RPC errors.
+  if (e?.status === 404 && code === 'plugin_not_found') return 'unknown-plugin';
+  if (e?.status === 503 && code === 'plugin_not_running') {
+    const message = record(detail)?.message;
+    return typeof message === 'string' && /\(status: disabled\b/u.test(message) ? 'disabled' : 'not-running';
+  }
   if (e?.status === 503 && code === 'plugin_disabled') return 'disabled';
   if (e?.status === 503 && code === 'unavailable') return 'not-running';
   if (e?.status === 503 && typeof detail === 'string') {

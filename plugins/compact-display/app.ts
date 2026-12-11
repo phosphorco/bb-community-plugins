@@ -41,7 +41,8 @@ export default definePluginApp((app) => {
    Restrict both URL forms to notification badges, leaving navigation available.
    BB reuses provider badges for progress; keep their loading indicator visible. */
 :root[data-bb-compact-hide-updates] [data-sidebar="sidebar"]
-:is([href="/settings/update"], [href="/settings/updates"])[data-testid^="sidebar-updates-badge-"]:not(:has([data-icon="Loading"])) {
+:is([href="/settings/update"], [href="/settings/updates"])[data-testid^="sidebar-updates-badge-"]:not(:has([data-icon="Loading"])),
+:root[data-bb-compact-hide-updates] [data-testid="sidebar-update-button"]:not([data-updating]):not(:has([data-icon="Loading"])) {
     display: none !important;
 }
 
