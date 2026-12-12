@@ -122,11 +122,19 @@ export class NativeTemplates implements NativePort {
       await this.sdk.hosts.directory({hostId,path:creation.path});
       warnings.push('Uses the project’s settings after creation. If this source already belongs to a project, that project will be used.');
     }
-    const defaults=finalId?await this.sdk.projects.defaultExecutionOptions({projectId:finalId}):null;
+    // These reads depend on the admitted target, not on each other. Start them
+    // after host/path checks, but await in the original error-precedence order.
+    const defaultsRead=finalId?this.sdk.projects.defaultExecutionOptions({projectId:finalId}):Promise.resolve(null);
+    const providersRead=this.sdk.providers.list(routing.kind==='environment'?{environmentId:routing.environmentId}:{hostId});
+    const catalogRead=this.sdk.providers.catalog();
+    // Observe late rejections even if an earlier read fails. Do not wait for
+    // unrelated reads to finish before reporting that earlier failure.
+    void Promise.allSettled([defaultsRead,providersRead,catalogRead]);
+    const defaults=await defaultsRead;
     const route=routing.kind==='environment'?{environmentId:routing.environmentId}:{hostId, ...(finalId?{projectId:finalId}:{})};
-    const providers=(await this.sdk.providers.list(routing.kind==='environment'?{environmentId:routing.environmentId}:{hostId})).filter(p=>p.available);
+    const providers=(await providersRead).filter(p=>p.available);
     const explicit=input.execution.kind==='explicit'?input.execution:null;
-    const enabledCatalog=await this.sdk.providers.catalog();
+    const enabledCatalog=await catalogRead;
     const storedDefaults=defaults&&enabledCatalog.some(p=>p.id===defaults.providerId&&p.enabled)?defaults:null;
     const defaultProvider=storedDefaults?.providerId??config.generalSettings.defaultProviderId;
     const candidateIds=explicit?[explicit.providerId]:storedDefaults?[storedDefaults.providerId]:[...(defaultProvider?[defaultProvider]:[]),...providers.map(p=>p.id)];
