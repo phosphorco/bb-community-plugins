@@ -873,12 +873,12 @@ export class TimelineQueryService {
 
   private async buildFleetOverview(generation: TimelineGeneration): Promise<FleetOverviewResult | null> {
     const now = safeNow(this.now);
-    const overview = this.source.readFleetOverview(now);
     const thresholds = validWarningThresholds(await this.warningThresholds());
-    // Settings can be asynchronous. Do not combine a metric read from before
-    // that await with machine state committed after it; generation revisions
-    // are monotonic, so a caller can safely rebuild from the newer snapshot.
+    // Settings can be asynchronous. Discard an obsolete generation before
+    // issuing its metric query; the final fence still rejects any revision
+    // that changes while reading metrics or machine state.
     if (!sameGeneration(generation, this.store.fleetGeneration())) return null;
+    const overview = this.source.readFleetOverview(now);
     const machineStates = this.store.machines();
     if (!sameGeneration(generation, this.store.fleetGeneration())) return null;
     const machines = machineStates.map((machine) => {

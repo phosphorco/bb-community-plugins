@@ -93,3 +93,12 @@ npm run test --workspace @phosphorco/bb-plugin-machine-monitor
 npm run typecheck --workspace @phosphorco/bb-plugin-machine-monitor
 npm run build --workspace @phosphorco/bb-plugin-machine-monitor
 ```
+
+Fleet overview confirms the data generation after asynchronous warning settings
+resolve, before issuing its metric query. A collection arriving during that
+wait therefore retries from current state without first reading a snapshot that
+will be discarded. The final generation fence, retry limit, captured clock,
+rolling CPU window and freshness calculations remain in place; results are not
+cached across later overview requests. This avoids obsolete SQL work without
+changing warning thresholds or collection/retention policy. No live CPU or
+scheduling-delay improvement is established by the source regression.

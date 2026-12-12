@@ -534,13 +534,17 @@ test("fleet overview rebuilds after deferred settings while a collection advance
   register(store, host);
   store.recordCollection(thresholdCollection(0, 100, 10, 100, 1_000, 100, 1_000));
 
+  let overviewReads = 0;
+  const source = new SqliteTimelineQuerySource(db);
+  const readOverview = source.readFleetOverview.bind(source);
+  source.readFleetOverview = (now) => { overviewReads++; return readOverview(now); };
   let thresholdCalls = 0;
   let releaseThresholds!: () => void;
   const thresholdsDeferred = new Promise<void>((resolve) => { releaseThresholds = resolve; });
   let thresholdsStarted!: () => void;
   const thresholdsStartedPromise = new Promise<void>((resolve) => { thresholdsStarted = resolve; });
   let thresholds = { cpu: 90, ram: 90, disk: 90 };
-  const query = new TimelineQueryService(denyRawHistoryScans(store), new SqliteTimelineQuerySource(db), {
+  const query = new TimelineQueryService(denyRawHistoryScans(store), source, {
     now: () => 200,
     warningThresholds: async () => {
       thresholdCalls += 1;
@@ -575,6 +579,11 @@ test("fleet overview rebuilds after deferred settings while a collection advance
     ],
     "threshold warnings are derived from the rebuilt metric snapshot and the re-read settings",
   );
+  const control = await new TimelineQueryService(denyRawHistoryScans(store), new SqliteTimelineQuerySource(db), {
+    now: () => 200, warningThresholds: () => thresholds,
+  }).fleetOverview();
+  assert.deepEqual(result, control, "the complete useful response matches a fresh current-generation read");
+  assert.equal(overviewReads, 1, "discard the obsolete generation before issuing its expensive SQL read");
 });
 
 test("a stale machine's formerly high CPU cannot survive outside the current five-minute warning window", async (t) => {
@@ -644,4 +653,23 @@ test("returns every coalesced gap above the former 512 limit without claiming re
   assert.ok(result.gaps.length > 512);
   assert.ok(result.gaps.length <= MAX_TIMELINE_GAPS);
   assert.ok(result.gaps.every((gap) => gap.reason === "no-samples"));
+});
+
+
+test("overview still rejects a snapshot if its SQL source advances generation during the read", async (t) => {
+  const { db, store } = makeStore(); t.after(() => db.close());
+  register(store, host);
+  store.recordCollection(thresholdCollection(0, 100, 10, 100, 1_000, 100, 1_000));
+  const source = new SqliteTimelineQuerySource(db);
+  const readOverview = source.readFleetOverview.bind(source);
+  let reads = 0;
+  source.readFleetOverview = (now) => {
+    const result = readOverview(now);
+    if (++reads === 1) store.recordCollection(thresholdCollection(1, 200, 80, 900, 1_000, 950, 1_000));
+    return result;
+  };
+  const actual = await new TimelineQueryService(denyRawHistoryScans(store), source, { now: () => 200 }).fleetOverview();
+  const expected = await new TimelineQueryService(denyRawHistoryScans(store), new SqliteTimelineQuerySource(db), { now: () => 200 }).fleetOverview();
+  assert.deepEqual(actual, expected);
+  assert.equal(reads, 2, "invalidation during the read must still discard and rebuild");
 });
