@@ -1,0 +1,13 @@
+.demand-outline { position: relative; color: var(--foreground); }
+.demand-outline button { cursor: pointer; border-radius: .375rem; padding: .25rem .5rem; text-align: left; }
+.demand-outline button:hover, .demand-outline button[aria-pressed="true"], .demand-outline button[aria-current] { background: var(--state-hover); }
+.demand-outline button:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.demand-outline button:disabled { cursor: default; opacity: .5; }
+.demand-outline-trigger { display: flex; align-items: center; justify-content: center; width: 2rem; height: 2rem; }
+.demand-outline-panel { position: absolute; z-index: 20; right: 100%; top: 0; width: min(22rem, 80vw); max-height: min(36rem, 80vh); overflow: auto; padding: .5rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 4px 12px color-mix(in srgb, var(--foreground) 15%, transparent); font-size: .75rem; }
+.demand-outline-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
+.demand-outline-panel p { margin: .5rem 0; color: var(--muted-foreground); }
+.demand-outline-messages { margin: .5rem 0; padding-left: 1.5rem; }
+.demand-outline-messages button { width: 100%; overflow-wrap: anywhere; }
+
+.demand-outline-icon { width: 1rem; height: 1rem; }

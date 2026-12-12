@@ -11,6 +11,7 @@
 | [Figma](plugins/figma/) | Use official Figma tools for reads and edits through native agent tools, `bb figma`, and shared sign-in settings. |
 | [Sentry](plugins/sentry/) | Use official Sentry MCP tools through native agent tools, `bb sentry`, and shared sign-in settings. |
 | [Compact display](plugins/compact-display/) | Shared native UI overrides: responsive 760/1080/1440px thread columns, contained tables, and compact composers. |
+| [Outline on demand](plugins/thread-outline-on-demand/) | Navigate loaded messages immediately; request the full conversation outline explicitly. |
 | [Message Timings Nerd](plugins/message-timings-nerd/) | Send times, agent turnaround, and waits between replies. |
 | [People Accounts](plugins/people-accounts/) | Configure your roster row, bot token and human attribution with explicit diagnostics. |
 | [Cross References](plugins/cross-references/) | Connect and discover related resources through authority-free multipart identities. |
