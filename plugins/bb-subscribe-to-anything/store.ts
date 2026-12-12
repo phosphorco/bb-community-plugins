@@ -52,6 +52,7 @@ export class Store {
       CREATE INDEX IF NOT EXISTS subscription_owner ON subscriptions(owner);
       CREATE INDEX IF NOT EXISTS subscription_state ON subscriptions(state);
       CREATE INDEX IF NOT EXISTS finding_delivery ON findings(json_extract(body,'$.delivery'));
+      CREATE INDEX IF NOT EXISTS finding_withdrawal ON findings(id) WHERE json_extract(body,'$.withdraw_pending')=1;
       CREATE INDEX IF NOT EXISTS subscription_cleanup ON subscriptions(json_extract(body,'$.stop_pending'));`);
   }
   save(r: Record, notify = true) {
