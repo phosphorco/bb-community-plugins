@@ -20,6 +20,21 @@ test("real SDK registration and provider tool discovery separate entry and obser
     "subscription_inspect",
     "subscription_until",
   ]);
+  for (const [mode, kind] of [["until", "after"], ["changes", "interval"]]) {
+    const tool = ordinary.tools.find((t) => t.name === `subscription_${mode}`)!;
+    const schema = tool.inputSchema as {
+      required?: string[];
+      properties: {
+        trigger: { oneOf: { properties: { kind: { const: string } } }[] };
+        delivery: { enum: string[] };
+      };
+    };
+    const choices = schema.properties.trigger.oneOf;
+    assert.deepEqual(choices.map((c) => c.properties.kind.const), [kind, "idle"]);
+    assert.equal("repeat" in choices[1]!.properties, mode === "changes");
+    assert.deepEqual(schema.properties.delivery.enum, ["queue", "steer"]);
+    assert.ok(!schema.required?.includes("delivery"));
+  }
   const observer = await host.harness.resolveAgentConfiguration(
     makePluginAgentConfigurationContext({
       origin: { pluginId: "bb-subscribe-to-anything", kind: null },
@@ -37,6 +52,57 @@ test("real SDK registration and provider tool discovery separate entry and obser
   assert.equal(denied.isError, true);
   await host.harness.dispose();
 });
+test("registered watches validate before creation and deliver expiry to their owner", async (t) => {
+  const { Store } = await import("../store.ts");
+  const host = createFakePluginHost({ pluginId: "bb-subscribe-to-anything" });
+  t.after(() => host.harness.dispose());
+  const sent: string[] = [];
+  host.harness.inspection.sdk.stub("threads.get", async () =>
+    makeThreadResponse({ id: "thread-test", projectId: "project-test", lifecycleOwnerThreadId: null }));
+  host.harness.inspection.sdk.stub("threads.send", async ({ threadId, mode }) => {
+    sent.push(`${threadId} ${mode}`);
+    return {};
+  });
+  plugin(host.bb);
+  const store = new Store(host.bb.storage.database());
+  const call = async (name: string, input: object) => {
+    const result = await host.harness.callAgentTool(`subscription_${name}`, input);
+    assert.ok(typeof result !== "string" && !result.isError);
+    return JSON.parse((result.content[0] as { text: string }).text);
+  };
+  const watch = { subject: "PR", notify_when: "review", required_evidence: "author" };
+  for (const extra of [{ message: "wake" }, { trigger: { kind: "interval" } }])
+    await assert.rejects(call("until", { ...watch, ...extra }), /Remove trigger and message/);
+  await assert.rejects(call("until", { ...watch, timeout_minutes: 0 }), /^(?!.*Remove trigger).*timeout_minutes/);
+  await assert.rejects(call("changes", { ...watch, delivery: "invalid" }), /delivery/);
+  await assert.rejects(call("until", { subject: "PR" }), /notify_when.*required_evidence/);
+  await assert.rejects(call("until", { trigger: { kind: "interval", seconds: 1 }, message: "wake" }), /trigger.kind/);
+  await assert.rejects(call("changes", { trigger: { kind: "after", seconds: 1 }, message: "wake" }), /trigger.kind/);
+  const idle = { kind: "idle", seconds: 1, thread: "thread-test", repeat: "during_idle" };
+  await assert.rejects(call("until", { trigger: idle, message: "wake" }), /repeat/);
+  assert.equal(store.active().length, 0);
+
+  for (const [mode, extra, minutes] of [
+    ["until", {}, 240], ["changes", { delivery: "steer" }, null],
+  ] as const) {
+    const receipt = await call(mode, { ...watch, ...extra });
+    assert.equal(receipt.status, "accepted");
+    const id = receipt.subscription_id;
+    const row = await call("inspect", { subscription_id: id });
+    assert.equal(row.expires_at, minutes === null ? null : row.created_at + minutes * 60000);
+    store.save({ ...store.get(id), expires_at: 1 });
+  }
+  const service = host.harness.runService("subscription-supervisor");
+  try {
+    for (let i = 0; i < 100 && sent.length < 2; i++)
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    assert.deepEqual(sent.sort(), ["thread-test queue-if-active", "thread-test steer-if-active"]);
+  } finally {
+    service.controller.abort();
+    await service.done;
+  }
+});
+
 test("native timer accepted through SDK tool then inspected and cancelled", async () => {
   const host = createFakePluginHost({
     pluginId: "bb-subscribe-to-anything",

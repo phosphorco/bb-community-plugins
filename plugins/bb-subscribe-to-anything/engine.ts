@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Store } from "./store.ts";
 import {
   terminal,
-  validateRequest,
+  requests,
   recipeSchema,
   publicRecord,
 } from "./contracts.ts";
@@ -103,7 +103,7 @@ export class Engine {
     mode: Mode,
     input: unknown,
   ) {
-    const request = validateRequest(mode, input),
+    const request = requests[mode].parse(input),
       now = this.ports.now();
     if (
       this.store.active().length >= 100 ||
@@ -353,7 +353,7 @@ export class Engine {
           snapshot.review_due <= now);
       if (!due || (this.tasks.size >= 4 && !("trigger" in snapshot.request))) continue;
       this.busy.add(snapshot.id);
-      const task = this.step(snapshot.id, now, signal)
+      const task = this.step(snapshot.id, signal)
         .catch((e) => {
           const r = this.store.get(snapshot.id);
           if (!terminal(r.state)) {
@@ -414,7 +414,7 @@ export class Engine {
       this.delivering = false;
     }
   }
-  async step(id: string, now: number, signal: AbortSignal) {
+  async step(id: string, signal: AbortSignal) {
     let r = this.store.get(id);
     const owner = await this.ports.owner(r);
     r = this.store.get(id);
@@ -423,6 +423,7 @@ export class Engine {
       await this.cancel(r.id, r.owner);
       return;
     }
+    const now = this.ports.now();
     if (r.expires_at !== null && now >= r.expires_at) {
       this.finding(
         r,
@@ -530,6 +531,7 @@ export class Engine {
       if (
         t.kind === "idle" &&
         r.idle_fired &&
+        "repeat" in t &&
         t.repeat === "per_idle_episode" &&
         !maxDue
       ) {

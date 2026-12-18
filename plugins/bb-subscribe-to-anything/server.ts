@@ -3,7 +3,8 @@ import { z } from "zod";
 import { Store } from "./store.ts";
 import { Engine } from "./engine.ts";
 import {
-  requestToolSchema,
+  DEFAULT_UNTIL_MINUTES,
+  requests,
   recipeSchema,
   subscriptionSummary,
 } from "./contracts.ts";
@@ -247,7 +248,7 @@ export default function plugin(bb: BbPluginApi) {
         bb.sdk.threads.send({
           threadId: r.owner,
           mode:
-            "trigger" in r.request && r.request.delivery === "steer"
+            r.request.delivery === "steer"
               ? "steer-if-active"
               : "queue-if-active",
           input: [
@@ -294,11 +295,9 @@ export default function plugin(bb: BbPluginApi) {
       name: `subscription_${mode}`,
       description:
         mode === "until"
-          ? "Watch until one verified finding or native timer; pending checks stay quiet."
-          : "Watch recurring changes or timer boundaries; baseline before reporting changes.",
-      instructions:
-        "Describe subject, condition and evidence. Continue work after acceptance; results arrive automatically. Do not poll, manage observer threads, or recreate uncertain subscriptions. Inspect for troubleshooting. Idle means no visible user input, not no agent activity.",
-      parameters: requestToolSchema,
+          ? `Choose one form. First match (subject, notify_when, required_evidence, timeout_minutes defaults to ${DEFAULT_UNTIL_MINUTES}) or timer (after/idle trigger + message).`
+          : "Choose one form. Changes after baseline (subject, notify_when, required_evidence) or recurring timer (interval/idle trigger + message).",
+      parameters: requests[mode],
       execute: (input, ctx) =>
         safe(async () => {
           const caller = await bb.sdk.threads.get({ threadId: ctx.threadId });
@@ -542,7 +541,7 @@ export default function plugin(bb: BbPluginApi) {
           tools: PUBLIC,
           skills: [],
           instructions:
-            "Use Subscribe to Anything for external observation and native reminders. Pending checks stay quiet. Background Jobs remains for detached commands/services. Continue independent work after acceptance; do not poll or directly contact observers. Inspect for status/troubleshooting. Idle means no visible user input; subscription turns do not rearm it.",
+            "Use Subscribe to Anything for external observation and native reminders. Observation checks are automatic and stay quiet while pending. Background Jobs remains for detached commands/services. Continue independent work after acceptance; do not poll, contact observers or retry uncertain calls. Inspect for troubleshooting. Idle means no visible user input; subscription turns do not rearm it.",
         },
   );
   for (const event of ["thread.archived", "thread.deleted"] as const)

@@ -77,6 +77,7 @@ test("metadata, criteria and unicode count toward byte budget", async () => {
       ...record,
       request: {
         subject: "x",
+        delivery: "queue",
         notify_when: "界".repeat(7000),
         required_evidence: "proof",
       },

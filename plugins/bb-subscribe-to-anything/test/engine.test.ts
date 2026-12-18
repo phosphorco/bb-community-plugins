@@ -366,3 +366,16 @@ test("cancellation wins while delivery awaits owner status",async()=>{
   f.advance(1000);const tick=f.engine.tick(signal);await new Promise(resolve=>setImmediate(resolve));
   await f.engine.cancel(id,"owner");release();await tick;assert.equal(f.counts().sends,0);assert.equal(f.store.findings(id)[0]!.delivery,"cancelled");f.db.close();
 });
+
+test("expiry during owner lookup prevents an observer launch", async () => {
+  const f = fixture();
+  const id = f.create();
+  f.ports.owner = async () => {
+    f.advance(3600000);
+    return "available";
+  };
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).state, "expired");
+  assert.equal(f.counts().launches, 0);
+  f.db.close();
+});

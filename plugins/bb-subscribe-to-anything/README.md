@@ -99,11 +99,15 @@ type ObservationRequest = {
   notify_when: string;         // Precise condition or qualifying changes
   required_evidence: string;   // Evidence needed for each finding
   timeout_minutes?: number;
+  delivery?: "queue" | "steer";
 };
 ```
 
-`timeout_minutes` is required for observation-mode `subscription_until`.
-Omitting it for `subscription_changes` explicitly requests ongoing observation,
+Observation checks run automatically. Reserve `trigger` and `message` for timers.
+Delivery defaults to `queue` for both forms.
+
+For observations, `timeout_minutes` defaults to 240 with `subscription_until`.
+Omitting it with `subscription_changes` requests ongoing observation,
 subject to service resource limits and owner lifecycle.
 
 `subject` replaces the earlier `subject_url` proposal because threads and time
@@ -153,7 +157,7 @@ type TimingRequest = {
         kind: "idle";
         thread: string;
         seconds: number;
-        repeat: "per_idle_episode" | "during_idle";
+        repeat?: "per_idle_episode" | "during_idle";
         max_wait_seconds?: number;
       };
   message: string;
@@ -183,9 +187,9 @@ Requests from other threads, system messages and wholly agent-only input do not
 reset its clock. Reads catch up in bounded pages; read failures defer idle
 notification. This measures observed request activity, not queue acceptance.
 
-A trigger is distinct from delivery: `queue` waits for the caller to be ready;
-`steer` explicitly permits interrupting an active turn. Default to queue.
-Observation findings also default to queue. No timing mode promises prompt
+`queue` waits for the caller to be ready. `steer` permits interrupting an active turn.
+The delivery choice also applies to expiry and failure notifications.
+No timing mode promises prompt
 execution while its host is unavailable. Trigger time, observation time, and
 actual delivery time remain separately visible.
 

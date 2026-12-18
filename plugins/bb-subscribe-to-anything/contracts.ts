@@ -2,41 +2,61 @@ import { z } from "zod";
 
 const text = z.string().trim().min(1).max(12000);
 const seconds = z.number().int().min(1).max(31_536_000);
-export const requestSchema = z.union([
-  z
-    .object({
-      subject: text,
-      notify_when: text,
-      required_evidence: text,
-      timeout_minutes: z.number().positive().max(525600).optional(),
-    })
-    .strict(),
-  z
-    .object({
-      trigger: z.discriminatedUnion("kind", [
-        z.object({ kind: z.literal("after"), seconds }).strict(),
-        z.object({ kind: z.literal("interval"), seconds }).strict(),
-        z
-          .object({
-            kind: z.literal("idle"),
-            seconds,
-            thread: text,
-            activity: z.literal("visible_input").default("visible_input"),
-            repeat: z
-              .enum(["per_idle_episode", "during_idle"])
-              .default("per_idle_episode"),
-            max_wait_seconds: seconds.optional(),
-          })
-          .strict(),
-      ]),
-      message: text,
-      timeout_minutes: z.number().positive().max(525600).optional(),
-      delivery: z.enum(["queue", "steer"]).default("queue"),
-    })
-    .strict(),
-]);
-export type Request = z.infer<typeof requestSchema>;
-export type Mode = "until" | "changes";
+export const DEFAULT_UNTIL_MINUTES = 240;
+const options = {
+  timeout_minutes: z.number().positive().max(525600).optional(),
+  delivery: z.enum(["queue", "steer"]).default("queue"),
+};
+const idle = z.strictObject({
+  kind: z.literal("idle"),
+  seconds,
+  thread: text,
+  activity: z.literal("visible_input").default("visible_input"),
+  max_wait_seconds: seconds.optional(),
+});
+const triggers = {
+  until: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("after"), seconds }),
+    idle,
+  ]),
+  changes: z.discriminatedUnion("kind", [
+    z.strictObject({ kind: z.literal("interval"), seconds }),
+    idle.extend({
+      repeat: z.enum(["per_idle_episode", "during_idle"]).default("per_idle_episode"),
+    }),
+  ]),
+};
+export type Mode = keyof typeof triggers;
+
+function requestSchema(mode: Mode) {
+  const observation = z.strictObject({
+    subject: text, notify_when: text, required_evidence: text, ...options,
+  });
+  const timer = z.strictObject({ trigger: triggers[mode], message: text, ...options });
+
+  // Providers require an object root. Report mixed forms even if a nested field fails.
+  return z.strictObject({ ...observation.shape, ...timer.shape }).partial()
+    .refine(
+      (v) => !("trigger" in v || "message" in v) ||
+        !("subject" in v || "notify_when" in v || "required_evidence" in v),
+      { when: ({ value }) => typeof value === "object" && value !== null,
+        message: "Remove trigger and message for observations. The observer schedules checks automatically." },
+    )
+    .transform((v, ctx) => {
+      const form = "trigger" in v || "message" in v ? timer : observation;
+      const parsed = form.safeParse(v);
+      if (!parsed.success) {
+        for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
+        return z.NEVER;
+      }
+      const request = parsed.data;
+      if (mode === "until" && "subject" in request)
+        request.timeout_minutes ??= DEFAULT_UNTIL_MINUTES;
+      return request;
+    });
+}
+export const requests = { until: requestSchema("until"), changes: requestSchema("changes") };
+export type Request = z.infer<(typeof requests)[Mode]>;
 export const recipeSchema = z
   .object({
     script: z.string().min(1).max(32000),
@@ -169,18 +189,6 @@ export type Finding = {
   receipt?: unknown;
   problem?: string;
 };
-export function validateRequest(mode: Mode, input: unknown): Request {
-  const r = requestSchema.parse(input);
-  if ("subject" in r && mode === "until" && !r.timeout_minutes)
-    throw new Error("until observations require timeout_minutes");
-  if (
-    "trigger" in r &&
-    ((r.trigger.kind === "after" && mode !== "until") ||
-      (r.trigger.kind === "interval" && mode !== "changes"))
-  )
-    throw new Error("after requires until; interval requires changes");
-  return r;
-}
 export function publicRecord(r: Record, debug = false) {
   const { observer, launch, review_wake, recipe, revisions, collector, collector_reports, ...visible } = r;
   return {
@@ -210,29 +218,6 @@ export function publicRecord(r: Record, debug = false) {
       : {}),
   };
 }
-
-// Providers require an object root; the internal union still enforces mutually
-// exclusive observation/timing forms rather than permitting mixed requests.
-export const requestToolSchema = z
-  .object({
-    subject: text.optional(),
-    notify_when: text.optional(),
-    required_evidence: text.optional(),
-    trigger: requestSchema.options[1].shape.trigger.optional(),
-    message: text.optional(),
-    timeout_minutes: z.number().positive().max(525600).optional(),
-    delivery: z.enum(["queue", "steer"]).optional(),
-  })
-  .strict()
-  .superRefine((value, ctx) => {
-    const parsed = requestSchema.safeParse(value);
-    if (!parsed.success)
-      ctx.addIssue({
-        code: "custom",
-        message:
-          "Supply either subject, notify_when, required_evidence; or trigger and message. Do not mix variants.",
-      });
-  });
 
 export function subscriptionSummary(r: Record) {
   return {
