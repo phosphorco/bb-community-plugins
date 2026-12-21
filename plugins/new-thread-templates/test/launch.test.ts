@@ -5,6 +5,21 @@ import { databaseFixture, definition, launchActor, launchRequest, nativeFixture,
 import type { LaunchRequest } from '../rpc-contract';
 function setup(def=definition()) {const f=databaseFixture();published(f,def);const n=nativeFixture();let changes=0;const service=new LaunchService(f.store,n.native,()=>changes++);return {f,n,service,get changes(){return changes;},request:launchRequest() as LaunchRequest};}
 
+test('an empty reasoning catalog preserves the explicit level from preview through spawn',async()=>{
+  const d=definition({execution:{kind:'explicit',providerId:'codex',model:'model-a',reasoningLevel:'high'}});
+  const s=setup(d);
+  try{
+    s.n.models[0]!.supportedReasoningEfforts=[];
+    const preview=await s.n.native.preview(d,s.request.inputs);
+    expect(preview.issues).toEqual([]);
+    expect(preview.effects?.execution.reasoningLevel).toBe('high');
+    expect((await s.service.launch(s.request,launchActor())).phase).toBe('succeeded');
+    const expected={reasoningLevel:'high',executionInputSources:{reasoningLevel:'explicit'}};
+    expect(s.f.store.launch(s.request.operationId)!.nativeRequest).toMatchObject(expected);
+    expect(s.n.harness.callsTo('threads.spawn')[0]![0]).toMatchObject(expected);
+  }finally{s.service.dispose();s.f.close();}
+});
+
 test('native snapshot, attribution, final model route and success survive publication edits and unpublish',async()=>{
   const s=setup();try{const result=await s.service.launch(s.request,launchActor());expect(result.phase).toBe('succeeded');expect(s.n.spawned).toBe(1);const row=s.f.store.launch(s.request.operationId)!;expect(row.capturedActor).toEqual(launchActor().actor);expect(row.nativeRequest!.pluginMetadata).toMatchObject({operationId:s.request.operationId,actor:{identity:{key:s.request.expectedActor}}});expect(row.nativeRequest).not.toHaveProperty('permissionMode');s.f.store.saveDraft({...definition(),promptTemplate:'NEW {{task}}'},1,{key:'bob',name:'Bob'});s.f.store.unpublish('test-template',1);expect((await s.service.launch(s.request,launchActor())).threadId).toBe(result.threadId);expect(s.n.spawned).toBe(1);expect(s.f.store.launch(s.request.operationId)!.effects!.prompt).toBe('Do repair bug');expect(s.f.store.recentLaunches(s.request.expectedActor).launches[0]!.revision.definition.promptTemplate).toBe('Do {{task}}');}finally{s.service.dispose();s.f.close();}
 });

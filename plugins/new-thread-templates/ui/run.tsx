@@ -281,6 +281,10 @@ export function TemplateRun({
   );
   const authoritativePreview =
     target.fresh && targetSnapshot ? currentPreview : null;
+  const previewReady = !!authoritativePreview?.effects;
+  useEffect(() => {
+    if (previewReady) setIssues([]);
+  }, [previewReady]);
   const loadHistory = useCallback(
     async () =>
       operationId ? rpc.call("recentLaunches", {}) : { launches: [] },

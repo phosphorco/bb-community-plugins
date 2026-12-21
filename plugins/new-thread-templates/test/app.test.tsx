@@ -6217,6 +6217,7 @@ test("known native config invalidation keeps last target visible and blocks held
     ).toBe(true);
     fireEvent.click(t.slot.getByRole("button", { name: "Start thread" }));
     expect(t.fixture.flags.launchCount).toBe(0);
+    await t.slot.findByText(/Wait for the final destination and model/);
     await act(async () => release());
     await t.slot.findByText(/Final launch details are unavailable/);
     expect(t.slot.queryAllByLabelText("Final launch destination")).toHaveLength(
@@ -6245,6 +6246,7 @@ test("known native config invalidation keeps last target visible and blocks held
         ).disabled,
       ).toBe(false),
     );
+    expect(t.slot.queryByText(/Wait for the final destination and model/)).toBeNull();
     expect(t.fixture.flags.launchCount).toBe(0);
   } finally {
     release();

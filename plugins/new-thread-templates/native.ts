@@ -147,7 +147,7 @@ export class NativeTemplates implements NativePort {
     const reasoning=explicit?.reasoningLevel??inheritedDefaults?.reasoningLevel??null;
     const tier=config.generalSettings.allowFastServiceTier?(explicit?.serviceTier??inheritedDefaults?.serviceTier??null):'default';
     if(!config.generalSettings.allowFastServiceTier&&explicit?.serviceTier&&explicit.serviceTier!=='default')throw new Error('Non-default service tiers are disabled in BB settings.');
-    if(explicit?.reasoningLevel && !chosen.supportedReasoningEfforts.some(r=>r.reasoningEffort===explicit.reasoningLevel))throw new Error('The selected reasoning level is unavailable for this model.');
+    if(explicit?.reasoningLevel && chosen.supportedReasoningEfforts.length > 0 && !chosen.supportedReasoningEfforts.some(r=>r.reasoningEffort===explicit.reasoningLevel))throw new Error('The selected reasoning level is unavailable for this model.');
     const provider=providers.find(p=>p.id===providerId);
     const tierOptions=provider?.capabilities.supportsServiceTier?(provider.serviceTiers??[]).filter(t=>chosen.supportedServiceTiers===undefined||chosen.supportedServiceTiers.some(m=>m.id===t.id)):[];
     if(explicit?.serviceTier && explicit.serviceTier!=='default' && !tierOptions.some(t=>t.id===explicit.serviceTier))throw new Error('The selected service tier is unavailable for this model.');
