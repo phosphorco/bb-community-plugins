@@ -15,6 +15,7 @@ import {
   defaultInputs,
   createRenderContext,
   inputDraftResource,
+  inputsSchema,
   validateInputs,
   type Inputs,
   type PersonalDraft,
@@ -35,7 +36,11 @@ import { AssignmentResult } from "./assignment.tsx";
 import { RenderClock } from "./render-clock.tsx";
 import { InputFields } from "./fields.tsx";
 import { EffectsSummary, ProjectSelect } from "./destination.tsx";
-import { useMountedRead, useMountedResource } from "./read.ts";
+import {
+  useMountedRead,
+  useMountedResource,
+  type MountedReadContext,
+} from "./read.ts";
 import { useConfigurationEvents } from "./config-events.ts";
 import {
   projectTemplateTarget,
@@ -50,6 +55,21 @@ import {
   NativeTemplateEditor,
   nativeEditorDraftKey,
 } from "./native-editor.tsx";
+
+function mergeDraftInputs(saved: Inputs, active: Inputs): Inputs | null {
+  const merged = { ...saved, ...active };
+  if (
+    Object.keys(saved).every((key) => Object.hasOwn(active, key)) ||
+    inputsSchema.safeParse(merged).success ||
+    !inputsSchema.safeParse(active).success
+  )
+    return merged;
+  return window.confirm(
+    "Saved values for removed fields would put this draft over 64 KiB. Remove those old values from your personal draft and continue?",
+  )
+    ? active
+    : null;
+}
 
 export function TemplateRun({
   template,
@@ -122,7 +142,7 @@ export function TemplateRun({
   const createdEditors = useRef(new Set<string>());
   const interruptedEditors = useRef(new Set<string>());
   const [details, setDetails] = useState(false),
-    [issues, setIssues] = useState<ValidationIssue[]>([]),
+    [attempted, setAttempted] = useState(false),
     [writeError, setWriteError] = useState<string | null>(null),
     [sending, setSending] = useState(false);
   const [operation, setOperation] = useState<LaunchStatus | null>(null);
@@ -155,7 +175,7 @@ export function TemplateRun({
     setRecovery(null);
     setRecoveryFailure(null);
     recoveryGeneration.current++;
-    setIssues([]);
+    setAttempted(false);
     setNativeMode(false);
     setActiveNativeOrigin(null);
     setOpeningEditor(false);
@@ -260,17 +280,21 @@ export function TemplateRun({
     revision: template.revision,
     request: projection.request,
   });
-  const loadTarget = useCallback(async () => {
-    const captured = JSON.parse(targetKey) as {
-      request: typeof projection.request;
-    };
-    return {
-      key: targetKey,
-      result: captured.request
-        ? await rpc.call("targetPreview", captured.request)
-        : { issues: [], effects: null },
-    };
-  }, [rpc, targetKey]);
+  const loadTarget = useCallback(
+    async ({ isCurrent }: MountedReadContext) => {
+      const captured = JSON.parse(targetKey) as {
+        request: typeof projection.request;
+      };
+      return {
+        key: targetKey,
+        isCurrent,
+        result: captured.request
+          ? await rpc.call("targetPreview", captured.request)
+          : { issues: [], effects: null },
+      };
+    },
+    [rpc, targetKey],
+  );
   const target = useMountedResource(loadTarget);
   const refreshConfiguration = useCallback(() => {
     context.refresh();
@@ -278,10 +302,13 @@ export function TemplateRun({
   }, [context.refresh, target.refresh]);
   const targetSnapshot =
     target.value?.key === targetKey ? target.value.result : null;
-  useConfigurationEvents(
-    refreshConfiguration,
-    template.definition.destination.hostId ?? targetSnapshot?.effects?.hostId,
+  const currentHost = useCallback(
+    () =>
+      template.definition.destination.hostId ??
+      (target.value?.isCurrent() ? target.value.result.effects?.hostId : null),
+    [template.definition.destination.hostId, target.value],
   );
+  useConfigurationEvents(refreshConfiguration, currentHost);
   const currentPreview = composeTemplatePreview(
     localPreview,
     projection.issues.length
@@ -293,7 +320,7 @@ export function TemplateRun({
     target.fresh && targetSnapshot ? currentPreview : null;
   const previewReady = !!authoritativePreview?.effects;
   useEffect(() => {
-    if (previewReady) setIssues([]);
+    if (previewReady) setAttempted(false);
   }, [previewReady]);
   const loadHistory = useCallback(
     async () =>
@@ -324,12 +351,14 @@ export function TemplateRun({
   const changeInputs = (next: Inputs) => {
     const current = binding?.getSnapshot();
     if (current?.status !== "ready") return;
+    const merged = mergeDraftInputs(current.desired.inputs, next);
+    if (!merged) return;
     edit({
       ...current.desired,
-      inputs: { ...current.desired.inputs, ...next },
+      inputs: merged,
       renderContext: current.desired.renderContext ?? renderContext,
     });
-    setIssues([]);
+    setAttempted(false);
   };
   const changeProject = (projectId: string) => {
     const current = binding?.getSnapshot();
@@ -685,7 +714,7 @@ export function TemplateRun({
     const validation = legacyOrigin
       ? { inputs: legacyOrigin.inputs, issues: [] }
       : validateInputs(template.definition, inputs);
-    setIssues(validation.issues);
+    setAttempted(validation.issues.length > 0);
     if (validation.issues.length) {
       setNativeMode(false);
       focusFirst(validation.issues);
@@ -906,24 +935,16 @@ export function TemplateRun({
     )
       return;
     const validation = validateInputs(template.definition, inputs);
-    setIssues(validation.issues);
-    if (validation.issues.length) {
-      focusFirst(validation.issues);
+    if (validation.issues.length || !effective || !target.isFresh()) {
+      setAttempted(true);
+      focusFirst(
+        validation.issues.length ? validation.issues : currentPreview.issues,
+      );
       return;
     }
-    if (!effective || !target.isFresh()) {
-      const errors = currentPreview.issues.length
-        ? currentPreview.issues
-        : [
-            {
-              path: "destination",
-              message: "Wait for the final destination and model to resolve.",
-            },
-          ];
-      setIssues(errors);
-      focusFirst(errors);
-      return;
-    }
+    setAttempted(false);
+    const merged = mergeDraftInputs(personal?.inputs ?? {}, validation.inputs);
+    if (!merged) return;
     issuing.current = true;
     setSending(true);
     setOperation(null);
@@ -956,7 +977,7 @@ export function TemplateRun({
       };
       const result = captured.edit({
         ...directBase,
-        inputs: { ...directBase.inputs, ...request.inputs },
+        inputs: merged,
         renderContext: request.renderContext,
         ...(chosen ? { projectId: chosen } : {}),
         operationId: id,
@@ -975,25 +996,13 @@ export function TemplateRun({
         captured.currentOwnerSession() !== owner ||
         !mounted.current
       ) {
-        const current = captured.getSnapshot();
-        if (
-          current.status === "ready" &&
-          captured.currentOwnerSession() === owner
-        ) {
-          const {
-            operationId: _id,
-            nativeOperation: _nativeOperation,
-            launchCheckpoint: _launchCheckpoint,
-            revision: _revision,
-            ...retained
-          } = current.desired;
-          captured.edit(retained);
-          void captured.flush();
-        }
-        throw new Error(
-          "Your identity or view changed before launch. No launch request was sent.",
-        );
+        throw new Error("Your identity or view changed before launch.");
       }
+      // A newer preview can already be fresh by the time the checkpoint saves.
+      if (!target.value?.isCurrent())
+        throw new Error(
+          "Launch settings changed. Review the destination and try again.",
+        );
       dispatched = true;
       const status = await rpc.call("launch", request);
       const after = client.currentSession();
@@ -1029,6 +1038,7 @@ export function TemplateRun({
         const current = captured.getSnapshot();
         if (
           current.status === "ready" &&
+          current.desired.operationId === id &&
           captured.currentOwnerSession() === owner
         ) {
           const {
@@ -1476,7 +1486,7 @@ export function TemplateRun({
           inputs={inputs}
           onChange={changeInputs}
           disabled={!ready || busy}
-          issues={issues}
+          issues={attempted ? currentPreview.issues : []}
         />
         {template.definition.destination.kind === "choose-at-launch" &&
           context.value && (
@@ -1487,21 +1497,6 @@ export function TemplateRun({
               disabled={!ready || busy}
             />
           )}
-        {issues
-          .filter(
-            (i) => !template.definition.fields.some((f) => f.key === i.path),
-          )
-          .map((i, index) => (
-            <p
-              className="ntt-error"
-              role="alert"
-              key={index}
-              tabIndex={-1}
-              data-form-error
-            >
-              {i.message}
-            </p>
-          ))}
         <RenderClock
           context={
             pending
@@ -1517,18 +1512,39 @@ export function TemplateRun({
           <EffectsSummary effects={visibleEffects} compact />
         )}
         {!effective &&
-          currentPreview?.issues
+          currentPreview.issues
             .filter(
               (issue) =>
                 !template.definition.fields.some(
                   (field) => field.key === issue.path,
-                ) && issue.path !== "projectId",
+                ) &&
+                (attempted || issue.path !== "projectId"),
             )
             .map((issue, index) => (
-              <p className="ntt-error" key={index}>
+              <p
+                className="ntt-error"
+                key={index}
+                role="alert"
+                tabIndex={-1}
+                data-form-error
+              >
                 {issue.message}
               </p>
             ))}
+        {attempted &&
+          !pending &&
+          !effective &&
+          !target.error &&
+          !currentPreview.issues.length && (
+            <p
+              className="ntt-error"
+              role="status"
+              tabIndex={-1}
+              data-form-error
+            >
+              Wait for the final destination and model to resolve.
+            </p>
+          )}
         {personal?.nativeOperation && pending && (
           <p className="ntt-status">
             Edited with BB. The saved request keeps its actual destination and

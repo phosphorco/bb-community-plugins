@@ -13,10 +13,24 @@ test('an empty reasoning catalog preserves the explicit level from preview throu
     const preview=await s.n.native.preview(d,s.request.inputs);
     expect(preview.issues).toEqual([]);
     expect(preview.effects?.execution.reasoningLevel).toBe('high');
+    expect(preview.effects?.warnings.join()).toContain('may use its own setting');
     expect((await s.service.launch(s.request,launchActor())).phase).toBe('succeeded');
     const expected={reasoningLevel:'high',executionInputSources:{reasoningLevel:'explicit'}};
     expect(s.f.store.launch(s.request.operationId)!.nativeRequest).toMatchObject(expected);
     expect(s.n.harness.callsTo('threads.spawn')[0]![0]).toMatchObject(expected);
+  }finally{s.service.dispose();s.f.close();}
+});
+
+test('a populated reasoning catalog rejects unlisted levels before spawn',async()=>{
+  const d=definition({execution:{kind:'explicit',providerId:'codex',model:'model-a',reasoningLevel:'high'}});
+  const s=setup(d);
+  try{
+    s.n.models[0]!.supportedReasoningEfforts=[{reasoningEffort:'medium',description:''}];
+    const preview=await s.n.native.preview(d,s.request.inputs);
+    expect(preview.effects).toBeNull();
+    expect(preview.issues[0]?.message).toContain('reasoning level');
+    expect((await s.service.launch(s.request,launchActor())).phase).toBe('failed');
+    expect(s.n.spawned).toBe(0);
   }finally{s.service.dispose();s.f.close();}
 });
 

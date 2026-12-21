@@ -8,6 +8,14 @@ import type { TargetPreviewRequest,TargetPreviewResult,TargetEffects,TemplatesCh
 import type { LaunchRecord } from './store';
 import { canonical } from './store';
 
+function checkReasoning(level:string, efforts:readonly {reasoningEffort:string}[], warnings:string[]) {
+  if(!efforts.length) {
+    if(level)warnings.push(`You requested ${level} reasoning. The model lists no reasoning levels, so the provider may use its own setting.`);
+  } else if(!efforts.some(e=>e.reasoningEffort===level)) {
+    throw new Error('The selected reasoning level is unavailable for this model.');
+  }
+}
+
 // Public SDK only; this deliberately requests no host raw RPC or private hooks.
 type Sdk = BbPluginApi['sdk'];
 export type NativeApi = {
@@ -147,7 +155,7 @@ export class NativeTemplates implements NativePort {
     const reasoning=explicit?.reasoningLevel??inheritedDefaults?.reasoningLevel??null;
     const tier=config.generalSettings.allowFastServiceTier?(explicit?.serviceTier??inheritedDefaults?.serviceTier??null):'default';
     if(!config.generalSettings.allowFastServiceTier&&explicit?.serviceTier&&explicit.serviceTier!=='default')throw new Error('Non-default service tiers are disabled in BB settings.');
-    if(explicit?.reasoningLevel && chosen.supportedReasoningEfforts.length > 0 && !chosen.supportedReasoningEfforts.some(r=>r.reasoningEffort===explicit.reasoningLevel))throw new Error('The selected reasoning level is unavailable for this model.');
+    if(explicit?.reasoningLevel)checkReasoning(explicit.reasoningLevel,chosen.supportedReasoningEfforts,warnings);
     const provider=providers.find(p=>p.id===providerId);
     const tierOptions=provider?.capabilities.supportsServiceTier?(provider.serviceTiers??[]).filter(t=>chosen.supportedServiceTiers===undefined||chosen.supportedServiceTiers.some(m=>m.id===t.id)):[];
     if(explicit?.serviceTier && explicit.serviceTier!=='default' && !tierOptions.some(t=>t.id===explicit.serviceTier))throw new Error('The selected service tier is unavailable for this model.');
@@ -223,7 +231,7 @@ export class NativeTemplates implements NativePort {
       if(catalog.modelLoadError)throw new Error('Cannot validate the native target model: '+(catalog.modelLoadError.detail??catalog.modelLoadError.code));
       const model=[...catalog.models,...catalog.selectedOnlyModels].find(m=>m.model===submission.model);
       if(!model)throw new Error('The selected model is unavailable on the native target.');
-      if(model.supportedReasoningEfforts.length&&!model.supportedReasoningEfforts.some(r=>r.reasoningEffort===submission.reasoningLevel))throw new Error('The selected reasoning level is unavailable for the native model.');
+      checkReasoning(submission.reasoningLevel,model.supportedReasoningEfforts,warnings);
       const modes=['accept-edits','auto','full'];
       if(modes.indexOf(submission.permissionMode)>modes.indexOf(catalog.permissionCeiling)||!provider.capabilities.permissionModes.includes(submission.permissionMode))throw new Error('The selected native permission mode exceeds target policy or provider support.');
       if(submission.serviceTier&&submission.serviceTier!=='default') {

@@ -6232,6 +6232,157 @@ test("new-project target RPC follows rendered name while unrelated fields and cl
   }
 });
 
+for (const action of ["edit", "launch"]) {
+  test(`oversized retired fields require consent before cleanup on ${action}`, async () => {
+    const saved = { removed: "x".repeat(65520) };
+    const t = await setup(false, (fixture) => {
+      const fields = fixture.entries.find((e) => e.id === "review-pr")!
+        .published!.definition.fields;
+      fields.find((field) => field.key === "subject")!.default = "Review";
+      fields.find((field) => field.key === "pr_url")!.default =
+        "https://example.test/1";
+      fixture.seedPersonal({ inputs: saved });
+    });
+    const previous = window.confirm;
+    let consent = false,
+      prompts = 0;
+    window.confirm = () => {
+      prompts++;
+      return consent;
+    };
+    try {
+      await openReview(t.slot);
+      await t.slot.findByLabelText("Final launch destination");
+      const field = t.slot.getByLabelText(/Important context or concerns/);
+      await waitFor(() => expect(field.hasAttribute("disabled")).toBe(false));
+      const attempt = () =>
+        act(async () => {
+          if (action === "launch")
+            t.slot.getByRole("button", { name: "Start thread" }).click();
+          else fireEvent.change(field, { target: { value: "New focus" } });
+        });
+      await attempt();
+      expect(prompts).toBe(1);
+      expect(t.fixture.flags.launchCount).toBe(0);
+      expect((await t.fixture.readPersonal())?.inputs.removed).toBe(
+        saved.removed,
+      );
+      consent = true;
+      await attempt();
+      expect(prompts).toBe(2);
+      await waitFor(async () => {
+        const inputs = (await t.fixture.readPersonal())?.inputs;
+        expect(inputs?.removed === undefined).toBe(true);
+        expect(inputs?.subject).toBe("Review");
+        if (action === "edit") expect(inputs?.focus).toBe("New focus");
+        else expect(t.fixture.flags.launchCount).toBe(1);
+      });
+    } finally {
+      window.confirm = previous;
+      await t.close();
+    }
+  });
+}
+
+test("a host switch cannot hide a catalog change while the new preview is held", async () => {
+  const t = await setup();
+  const reads = () =>
+    t.fixture.calls.filter((c) => c.method === "targetPreview").length;
+  let release = () => {};
+  try {
+    await openReview(t.slot);
+    await t.slot.findByLabelText("Final launch destination");
+    const start = reads();
+    t.fixture.context.projects[0]!.sources[0]!.hostId = "host-b";
+    release = t.fixture.holdResponse("targetPreview");
+    await act(async () => t.fixture.emitConfig());
+    await waitFor(() => expect(reads()).toBe(start + 1));
+    await act(async () => {
+      t.fixture.emitConfig(
+        "host:changed",
+        ["provider-model-catalog-changed"],
+        "host-b",
+      );
+      release();
+    });
+    await waitFor(() => expect(reads()).toBe(start + 2));
+    await t.slot.findByText("Second fixture machine");
+  } finally {
+    release();
+    await t.close();
+  }
+});
+
+test("submitting an unavailable destination shows one current error until recovery", async () => {
+  const t = await setup(false, (fixture) => {
+    fixture.entries.find(
+      (e) => e.id === "review-pr",
+    )!.published!.definition.destination = {
+      kind: "existing-project",
+      projectId: "project-a",
+      hostId: "host-a",
+      environment: { kind: "local-source" },
+    };
+    fixture.context.hosts[0]!.online = false;
+    fixture.seedPersonal({
+      inputs: { subject: "Review", pr_url: "https://example.test/1" },
+    });
+  });
+  try {
+    await openReview(t.slot);
+    await t.slot.findByDisplayValue("Review");
+    const error = /no available project source/;
+    await t.slot.findByText(error);
+    await act(async () =>
+      t.slot.getByRole("button", { name: "Start thread" }).click(),
+    );
+    expect(t.slot.queryAllByText(error)).toHaveLength(1);
+    expect(t.fixture.flags.launchCount).toBe(0);
+    t.fixture.context.hosts[0]!.online = true;
+    await act(async () =>
+      t.fixture.emitConfig("host:changed", ["host-connected"], "host-a"),
+    );
+    await t.slot.findByLabelText("Final launch destination");
+    expect(t.slot.queryAllByText(error)).toHaveLength(0);
+  } finally {
+    await t.close();
+  }
+});
+
+test("a completed target refresh during checkpoint save stops the unsent launch", async () => {
+  const t = await setup(false, (fixture) =>
+    fixture.seedPersonal({
+      inputs: { subject: "Review", pr_url: "https://example.test/1" },
+    }),
+  );
+  let release = () => {};
+  try {
+    await openReview(t.slot);
+    await t.slot.findByDisplayValue("Review");
+    await t.slot.findByLabelText("Final launch destination");
+    const held = t.fixture.wire.holdSaves();
+    release = held.release;
+    await act(async () =>
+      t.slot.getByRole("button", { name: "Start thread" }).click(),
+    );
+    await held.reached;
+    t.fixture.context.hosts[0]!.name = "Updated machine";
+    await act(async () => t.fixture.emitConfig());
+    await act(async () => release());
+    await t.slot.findByText(/Launch settings changed/);
+    await t.slot.findByText("Updated machine");
+    await waitFor(async () =>
+      expect(
+        (await t.fixture.readPersonal())?.launchCheckpoint,
+      ).toBeUndefined(),
+    );
+    expect(t.fixture.flags.launchCount).toBe(0);
+  } finally {
+    release();
+    await t.close();
+  }
+});
+
 test("known native config invalidation keeps last target visible and blocks held stale seed until same read recovers", async () => {
   const t = await setup(false, (fixture) =>
     fixture.seedPersonal({
@@ -6267,6 +6418,7 @@ test("known native config invalidation keeps last target visible and blocks held
     await t.slot.findByText(/Wait for the final destination and model/);
     await act(async () => release());
     await t.slot.findByText(/Final launch details are unavailable/);
+    expect(t.slot.queryAllByText(/Wait for the final destination and model/)).toHaveLength(0);
     expect(t.slot.queryAllByLabelText("Final launch destination")).toHaveLength(
       1,
     );
