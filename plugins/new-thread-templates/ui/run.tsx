@@ -89,10 +89,17 @@ export function TemplateRun({
       : snapshot.status === "blocked" || snapshot.status === "detached"
         ? snapshot.draft?.desired
         : null;
-  const inputs = useMemo(
-    () => ({ ...defaultInputs(template.definition), ...personal?.inputs }),
-    [template, personal?.inputs],
-  );
+  // Personal drafts span revisions. Only exact current keys belong in a new launch.
+  const inputs = useMemo(() => {
+    const active = defaultInputs(template.definition);
+    const saved = personal?.inputs;
+    if (saved) {
+      for (const { key } of template.definition.fields) {
+        if (Object.hasOwn(saved, key)) active[key] = saved[key]!;
+      }
+    }
+    return active;
+  }, [template.definition, personal?.inputs]);
   const chosen = personal?.projectId ?? projectId ?? "";
   const [nativeMode, setNativeMode] = useState(false),
     [openingEditor, setOpeningEditor] = useState(false);
@@ -269,9 +276,12 @@ export function TemplateRun({
     context.refresh();
     target.refresh();
   }, [context.refresh, target.refresh]);
-  useConfigurationEvents(refreshConfiguration);
   const targetSnapshot =
     target.value?.key === targetKey ? target.value.result : null;
+  useConfigurationEvents(
+    refreshConfiguration,
+    template.definition.destination.hostId ?? targetSnapshot?.effects?.hostId,
+  );
   const currentPreview = composeTemplatePreview(
     localPreview,
     projection.issues.length
@@ -316,7 +326,7 @@ export function TemplateRun({
     if (current?.status !== "ready") return;
     edit({
       ...current.desired,
-      inputs: next,
+      inputs: { ...current.desired.inputs, ...next },
       renderContext: current.desired.renderContext ?? renderContext,
     });
     setIssues([]);
@@ -946,7 +956,7 @@ export function TemplateRun({
       };
       const result = captured.edit({
         ...directBase,
-        inputs: request.inputs,
+        inputs: { ...directBase.inputs, ...request.inputs },
         renderContext: request.renderContext,
         ...(chosen ? { projectId: chosen } : {}),
         operationId: id,

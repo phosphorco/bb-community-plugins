@@ -213,7 +213,8 @@ export async function appFixture(instanceId = "templates-app-instance") {
       warnings: [],
     };
   };
-  const configListeners = new Map<string, Set<() => void>>();
+  type Change = { id?: string; changes: string[] };
+  const configListeners = new Map<string, Set<(change: Change) => void>>();
   const sdk = {
     subscribe({
       event,
@@ -222,7 +223,7 @@ export async function appFixture(instanceId = "templates-app-instance") {
       event: string;
       callback: (...args: any[]) => void;
     }) {
-      const listeners = configListeners.get(event) ?? new Set<() => void>();
+      const listeners = configListeners.get(event) ?? new Set<(change: Change) => void>();
       configListeners.set(event, listeners);
       listeners.add(callback);
       return () => {
@@ -605,8 +606,8 @@ export async function appFixture(instanceId = "templates-app-instance") {
   return {
     wire,
     sdk,
-    emitConfig(event = "project:changed") {
-      for (const callback of configListeners.get(event) ?? []) callback();
+    emitConfig(event = "project:changed", changes: string[] = [], id?: string) {
+      for (const callback of configListeners.get(event) ?? []) callback({ id, changes });
     },
     configSubscriptionCount() {
       return [...configListeners.values()].reduce(

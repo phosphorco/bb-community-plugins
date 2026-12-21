@@ -1849,8 +1849,41 @@ test("management admits ready identity before enabling New so one click cannot b
   }
 });
 
+test("personal drafts keep removed fields out of preview and new launch requests", async () => {
+  const saved = {
+    subject: "Current goal",
+    pr_url: "https://example.test/pull/42",
+    SUBJECT: "Old key with different casing",
+    removed: "From another revision",
+  };
+  const t = await setup(false, (fixture) => fixture.seedPersonal({ inputs: saved }));
+  try {
+    await openReview(t.slot);
+    await t.slot.findByDisplayValue(saved.subject);
+    await t.slot.findByLabelText("Final launch destination");
+    expect(t.slot.queryAllByText("Unknown field")).toHaveLength(0);
+    expect((await t.fixture.readPersonal())?.inputs).toEqual(saved);
+    const focus = t.slot.getByLabelText(/Important context or concerns/);
+    await act(async () => fireEvent.change(focus, { target: { value: "New focus" } }));
+    await act(async () => t.slot.getByRole("button", { name: "Start thread" }).click());
+    await waitFor(() => expect(t.fixture.flags.launchCount).toBe(1));
+    const request = t.fixture.calls.find((c) => c.method === "launch")!
+      .input as import("../rpc-contract.ts").LaunchRequest;
+    expect(request.inputs).toEqual({
+      subject: saved.subject,
+      pr_url: saved.pr_url,
+      focus: "New focus",
+    });
+    expect((await t.fixture.readPersonal())?.inputs).toEqual({ ...saved, focus: "New focus" });
+  } finally {
+    await t.close();
+  }
+});
+
 test("Edit with BB keeps full native component mounted across Back with frozen origin and exact server-owned submission", async () => {
-  const t = await setup();
+  const t = await setup(false, (fixture) =>
+    fixture.seedPersonal({ inputs: { removed: "From another revision" } }),
+  );
   try {
     await openReview(t.slot);
     await fillReview(t.slot);
@@ -1915,6 +1948,7 @@ test("Edit with BB keeps full native component mounted across Back with frozen o
       workspace: { type: "unmanaged", path: null },
     });
     expect(request.inputs).not.toHaveProperty("focus");
+    expect(request.inputs).not.toHaveProperty("removed");
     expect(request.inputs.subject).toBe("Identity consistency");
     expect(request.nativeSubmission?.projectId).toBe("project-a");
     await waitFor(() =>
@@ -5985,6 +6019,11 @@ test("ordinary form input renders immediately with stable native target and jour
     );
     expect(document.activeElement === field).toBe(true);
     await t.slot.behavior.emitRealtime(TEMPLATES_JOURNAL_CHANGED, {});
+    await act(async () => {
+      t.fixture.emitConfig("system:changed", ["app-update-changed"]);
+      t.fixture.emitConfig("host:changed", ["provider-model-catalog-changed"], "host-b");
+      t.fixture.emitConfig("environment:changed", ["work-status-changed", "git-refs-changed"]);
+    });
     await act(async () => {});
     expect(count("choices")).toBe(choices);
     expect(count("targetPreview")).toBe(targets);
@@ -6001,7 +6040,15 @@ test("ordinary form input renders immediately with stable native target and jour
     await waitFor(() => expect(count("targetPreview")).toBe(targets + 1));
     await waitFor(() => expect(count("choices")).toBe(choices + 1));
     expect(t.fixture.flags.launchCount).toBe(0);
-    expect(t.fixture.configSubscriptionCount()).toBe(5);
+    await act(async () => {
+      t.fixture.emitConfig("host:changed", ["provider-model-catalog-changed"], "host-a");
+    });
+    await waitFor(() => expect(count("targetPreview")).toBe(targets + 2));
+    await act(async () => {
+      t.fixture.emitConfig("system:changed", ["app-update-changed", "config-changed"]);
+    });
+    await waitFor(() => expect(count("targetPreview")).toBe(targets + 3));
+    expect(t.fixture.configSubscriptionCount()).toBe(4);
   } finally {
     await t.close();
   }
