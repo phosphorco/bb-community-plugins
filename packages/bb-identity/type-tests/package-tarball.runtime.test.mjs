@@ -57,6 +57,20 @@ test("packed library isolates generic entries and resolves public peer entries",
     await symlink(join(packageDirectory, "package"), join(consumer, "node_modules", "@phosphorco", "bb-identity"));
     await assert.rejects(access(join(consumer, "node_modules", "react")));
 
+    const workspaceModules = join(packageRoot, "..", "..", "node_modules");
+    async function linkHost(name, root = consumer) {
+      const destinationParts = name.split("/");
+      const destinationDirectory = destinationParts.length === 1
+        ? join(root, "node_modules")
+        : join(root, "node_modules", destinationParts[0]);
+      await mkdir(destinationDirectory, { recursive: true });
+      await symlink(join(workspaceModules, ...destinationParts), join(destinationDirectory, destinationParts.at(-1)));
+    }
+    // Zod ships as a required dependency, independent of the optional peers.
+    assert.ok(packedManifest.dependencies?.zod);
+    await linkHost("zod");
+    await linkHost("zod", packageDirectory);
+
     const declarationWitness = join(consumer, "generic-entry-consumer.ts");
     await writeFile(declarationWitness, [
       'import * as root from "@phosphorco/bb-identity";',
@@ -102,16 +116,7 @@ test("packed library isolates generic entries and resolves public peer entries",
     const runtime = Bun.spawnSync({ cmd: ["bun", runtimeWitness], cwd: consumer, stdout: "pipe", stderr: "pipe" });
     assert.equal(runtime.exitCode, 0, new TextDecoder().decode(runtime.stderr));
 
-    const workspaceModules = join(packageRoot, "..", "..", "node_modules");
-    async function linkHost(name, root = consumer) {
-      const destinationParts = name.split("/");
-      const destinationDirectory = destinationParts.length === 1
-        ? join(root, "node_modules")
-        : join(root, "node_modules", destinationParts[0]);
-      await mkdir(destinationDirectory, { recursive: true });
-      await symlink(join(workspaceModules, ...destinationParts), join(destinationDirectory, destinationParts.at(-1)));
-    }
-    for (const hostDependency of ["react", "@types/react", "zod"]) {
+    for (const hostDependency of ["react", "@types/react"]) {
       await linkHost(hostDependency);
       // The packed module remains extracted outside this consumer's source
       // tree, so TypeScript resolves its peer declarations from its real path.
