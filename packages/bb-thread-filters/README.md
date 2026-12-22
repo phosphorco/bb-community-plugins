@@ -8,7 +8,7 @@ Suppliers advertise dimensions, page/search opaque choices, evaluate selected ch
 
 Package0.2.0 retains the three original filtering methods and legacy `registerThreadFilterSupplier`. `describeAttributes` negotiates the additive `valueVersions:[1]` capability; old suppliers remain filterable and cannot be mistaken for suppliers of column values. New registrations require both behaviors. No React dependency or supplier UI is transmitted.
 
-See [CONTRACT.md](CONTRACT.md) for limits, coverage, identity and lifecycle behavior. The first suppliers are Inbox Sidebar Nerd (owner/state) and Topic Maps (topics); Thread Manager is the first host.
+See [CONTRACT.md](CONTRACT.md) for limits, coverage, identity and lifecycle behavior. The first suppliers are Inbox Sidebar Nerd (owner/state) and Intelligence (**Topics**). Thread Manager is the first host.
 
 ## Title tags
 
