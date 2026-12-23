@@ -659,6 +659,7 @@ function Detail({
             <section className="sub-condition">
               <h2>Watching for</h2>
               <p>{data.condition}</p>
+              {data.comparison && <p>{data.comparison}</p>}
               <h3>Required evidence</h3>
               <p>{data.evidence_requirement}</p>
               {data.row.kind === "observation" && <small>Pending checks stay quiet; potential findings are reviewed before notification.</small>}

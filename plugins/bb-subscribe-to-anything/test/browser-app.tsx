@@ -74,7 +74,8 @@ const rpc = {
     coverage:
       "Periodic samples every 60 seconds; intervening changes may be missed.",
     interval_seconds: 60,
-    classifier: "json_changes",
+    classifier: "json_snapshot",
+    comparison: "Compares the entire JSON snapshot, ignoring object key order. Changes and errors go to review.",
     checks: 43,
     observer_turns: 3,
     recipe_revisions: 1,

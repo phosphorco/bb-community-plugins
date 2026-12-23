@@ -45,13 +45,25 @@ export class Engine {
   recover() {
     this.store.atomic(() => {
       for (const r of this.store.active()) {
-        if (r.state === "running") {
+        // Stored records cross a schema boundary too. Never reinterpret an
+        // unsupported comparison or run its collector under a different rule.
+        if (r.recipe && !recipeSchema.safeParse(r.recipe).success) {
+          r.recipe = undefined;
+          r.baseline = undefined;
+          r.last_change_at = undefined;
+          r.collector = undefined;
+          r.report_blocked = true;
+          r.state = "reviewing";
+          r.problem = "Unsupported recipe. Reinstall from the original request. For exact changes use json_snapshot with no path and emit all relevant facts. Check for changes during repair.";
+          r.review_wake = "pending";
+          r.review_due = this.ports.now() + 15 * 60000;
+        } else if (r.state === "running") {
           const sealed = r.collector?.task?.result;
           r.report_blocked = true;
           if (sealed && sealed.generation === r.generation) {
             if (!r.runs.some(run => run.id === sealed.id)) r.runs.push(sealed);
             r.runs = r.runs.slice(-5);
-            r.report_blocked = !!sealed.problem;
+            // A sealed run interrupted before classification is diagnostic only.
           }
           r.state = "reviewing";
           r.problem =
@@ -204,20 +216,23 @@ export class Engine {
   install(thread: string, input: unknown) {
     const r = this.observer(thread),
       recipe = recipeSchema.parse(input);
-    if (recipe.evaluation.kind === "json_changes" && r.mode !== "changes")
-      throw new Error("json_changes requires changes mode");
+    if (recipe.evaluation.kind === "json_snapshot" && r.mode !== "changes")
+      throw new Error("json_snapshot requires changes mode");
     if (recipe.evaluation.kind === "json_equals" && r.mode === "changes")
-      throw new Error("Use json_changes for recurring exact observations");
+      throw new Error("Use json_snapshot for recurring exact observations");
     if (r.repairs >= 5)
       throw new Error("Recipe revision budget exhausted; report failure");
     r.repairs++;
     r.generation++;
+    if (r.recipe?.evaluation.kind !== recipe.evaluation.kind) {
+      r.baseline = undefined;
+      r.last_change_at = undefined;
+    }
     r.recipe = recipe;
     if(r.collector?.status)r.collector_reports=[...(r.collector_reports??[]),r.collector.status].slice(-3);
     r.collector = undefined;
     r.report_blocked = true;
     r.revisions.push(recipe);
-    r.baseline = undefined;
     r.runs = [];
     r.state = "watching";
     r.next_at = this.ports.now();
@@ -231,7 +246,8 @@ export class Engine {
     if (!r.recipe) throw new Error("Install a recipe before waiting");
     if (!Number.isInteger(seconds) || seconds < 30 || seconds > 86400)
       throw new Error("Wait must be 30–86400 seconds");
-    if (r.mode === "changes" && r.baseline === undefined && r.runs.at(-1) &&
+    if (r.recipe.evaluation.kind === "semantic" && r.mode === "changes" &&
+        r.baseline === undefined && r.runs.at(-1) &&
         !r.report_blocked && !r.runs.at(-1)!.problem)
       r.baseline = r.runs.at(-1)!.output;
     r.state = "watching";
@@ -251,7 +267,7 @@ export class Engine {
       run.generation !== r.generation ||
       run.problem
     )
-      throw new Error("A current successful sealed run is required");
+      throw new Error("A current successfully classified sealed run is required. Invalid or interrupted evidence cannot support a report.");
     if (r.mode === "changes" && r.baseline === undefined)
       throw new Error(
         "Establish the initial baseline with subscription_wait first",
@@ -617,7 +633,7 @@ export class Engine {
       }
       run.classification = decision.reason;
       latest.runs.push(run);
-      latest.report_blocked = !!run.problem;
+      latest.report_blocked = decision.kind === "invalid";
       latest.runs = latest.runs.slice(-5);
       latest.checks++;
       if (decision.baseline !== undefined) {
@@ -630,7 +646,7 @@ export class Engine {
         this.ports.now() + latest.recipe!.interval_seconds * 1000;
       latest.problem =
         decision.kind === "pending" ? undefined : decision.reason;
-      if (decision.kind === "review") {
+      if (decision.kind !== "pending") {
         latest.review_wake = "pending";
         latest.review_due = this.ports.now() + 15 * 60000;
       }

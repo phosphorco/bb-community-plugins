@@ -31,6 +31,7 @@ const detail = {
   interpretation: null,
   interval_seconds: 60,
   classifier: "json_equals",
+  comparison: null,
   checks: 0,
   observer_turns: 1,
   recipe_revisions: 1,
@@ -46,7 +47,12 @@ test("page and thread panel share list; panel sends its own scope and loads diag
       calls.push(input);
       return snapshot;
     },
-    subscriptionDetail: async () => detail,
+    subscriptionDetail: async () => ({
+      ...detail,
+      mode: "changes",
+      classifier: "json_snapshot",
+      comparison: 'Compares the entire JSON snapshot.',
+    }),
     subscriptionDiagnostics: vi.fn(async () => ({
       observer_thread_id: "debug-thread",
       launch: "confirmed",
@@ -70,6 +76,7 @@ test("page and thread panel share list; panel sends its own scope and loads diag
     expect(slot.container.textContent).toContain("Merge SHA"),
   );
   expect(slot.container.textContent).toContain("No check output yet");
+  expect(slot.container.textContent).toContain('Compares the entire JSON snapshot.');
   expect(rpc.subscriptionDiagnostics).not.toHaveBeenCalled();
   const disclosure = slot.getByText("Advanced diagnostics").closest("details")!;
   disclosure.open = true;

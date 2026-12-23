@@ -67,8 +67,14 @@ subject to those limits.
 A recipe has `script`, `parameters`, `interpretation`, `coverage`,
 `interval_seconds` (30–86400), `timeout_seconds` (1–120), `history_count` (0–4),
 and `evaluation`. Evaluation is `json_equals` with a path and scalar value,
-`json_changes` with a scalar path, or `semantic`. Conditions requiring arithmetic
-can project exact computed facts in Bash/jq before selecting a scalar predicate.
+`json_snapshot`, or `semantic`. For exact changes emit one compact JSON
+value and use `{kind: "json_snapshot"}`. It compares all collected facts
+locally, ignoring object key order. No projection path is accepted. Preserve array order when it
+matters and sort unordered results. Keep large numeric identifiers as strings.
+For narrow watches emit only the requested facts. Avoid script fingerprints.
+For example, include mergeability in a PR progress snapshot so a new conflict
+reaches review even when the head and review decision stay fixed.
+Prefer opt-in Jev for qualitative conditions within the input budget.
 The setup agent remains responsible for preserving the requested semantics.
 
 The observer reuses the parent's exact BB environment, provider and permission
@@ -160,11 +166,12 @@ writer reconciles within5seconds. An offline script may run until its independen
 recipe deadline. `stopped_at` confirms the worker's cleanup path, while observer
 stop acknowledgement alone does not prove process shutdown.
 
-Five recent sealed runs are retained. Repair resets baseline/history and revokes
-the previous generation; sampling gaps remain visible. Interrupted collection
-cannot authorize reporting an older pending run. Recovery may retain a result
-already sealed for the current task, and otherwise requires fresh collection or
-repair before reporting. Existing observation recipes without a worker return to
+Five recent sealed runs are retained. Repair clears run history and revokes
+the previous generation. Reinstalling the same evaluation kind retains its
+baseline. A replacement snapshot baseline after repair requires review.
+Unsupported recipes go to observer repair before collection. Invalid and
+interrupted runs are diagnostic only. Only semantic watches may use
+`subscription_wait` to establish a baseline. Existing observation recipes without a worker return to
 their observer for reinstall/launch without changing their original request;
 native timers require no worker and keep their stored scheduling semantics.
 

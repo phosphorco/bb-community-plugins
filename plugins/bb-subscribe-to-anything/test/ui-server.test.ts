@@ -8,7 +8,7 @@ import {
 import plugin from "../server.ts";
 import { Store } from "../store.ts";
 import type { Database } from "../store.ts";
-import type { Record } from "../contracts.ts";
+import { recipeSchema, type Record } from "../contracts.ts";
 import { readList, presentRow } from "../ui-server.ts";
 import { detailSchema, listInput } from "../ui-contract.ts";
 import { deliveryLabel } from "../ui-model.ts";
@@ -103,6 +103,20 @@ test("SDK UI RPCs enforce scope and stale cancellation, and do not expose observ
   const detail = detailSchema.parse(
     await host.harness.callRpc("subscriptionDetail", { id }),
   );
+  assert.equal(detail.comparison, null);
+  const store = new Store(host.bb.storage.database());
+  const watch = record("sub-watch", detail.row.owner);
+  watch.mode = "changes";
+  watch.request = { subject: "PR", notify_when: "change", required_evidence: "state", delivery: "queue" };
+  for (const kind of ["json_snapshot", "semantic"]) {
+    watch.recipe = recipeSchema.parse({
+      script: "echo true", interpretation: "PR state", coverage: "sampled", evaluation: { kind },
+    });
+    store.save(watch);
+    const result = detailSchema.parse(await host.harness.callRpc("subscriptionDetail", { id: watch.id }));
+    if (kind === "json_snapshot") assert.match(result.comparison!, /entire JSON snapshot/);
+    else assert.equal(result.comparison, null);
+  }
   assert.equal(detail.row.subject, "Stretch");
   assert.equal(detail.runs.length, 0);
   assert.ok(!JSON.stringify(detail).includes("observer_thread_id"));

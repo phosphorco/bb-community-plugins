@@ -136,6 +136,7 @@ export function registerSubscriptionUi(
         findings = store.findings(id);
       const row = presentRow(r, findings[0]?.delivery ?? null);
       row.owner_title = await title(row);
+      const evaluation = r.recipe?.evaluation;
       return {
         row,
         mode: r.mode,
@@ -150,6 +151,9 @@ export function registerSubscriptionUi(
         interpretation: r.recipe?.interpretation ?? null,
         coverage: r.recipe?.coverage ?? null,
         interval_seconds: r.recipe?.interval_seconds ?? null,
+        comparison: evaluation?.kind === "json_snapshot"
+          ? "Compares the entire JSON snapshot, ignoring object key order. Changes and errors go to review."
+          : null,
         classifier: r.recipe
           ? r.recipe.evaluation.kind === "semantic"
             ? "Jev"

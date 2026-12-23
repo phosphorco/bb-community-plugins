@@ -73,6 +73,7 @@ export const detailSchema = z.object({
   coverage: z.string().nullable(),
   interval_seconds: z.number().nullable(),
   classifier: z.string().nullable(),
+  comparison: z.string().nullable(),
   checks: z.number(),
   observer_turns: z.number(),
   recipe_revisions: z.number(),

@@ -97,7 +97,7 @@ test("failed collection returns to repair; replacement fences old worker and lat
   await f.engine.tick(signal()); assert.equal(f.store.get(f.id).state, "fulfilled"); assert.equal(f.counts().sends, 1);
   f.db.close();
 });
-test("restart blocks older pending evidence and salvages only the current sealed task", async () => {
+test("restart retains interrupted evidence for diagnostics but blocks unclassified reports", async () => {
   const f = fixture(); await f.setup();
   let r = f.store.get(f.id); r.runs = [f.run(r.generation)];
   r.collector!.task = { id: "old", result: r.runs[0] }; f.store.save(r);
@@ -109,8 +109,10 @@ test("restart blocks older pending evidence and salvages only the current sealed
   r = f.store.get(f.id); r.state = "running";
   const sealed = { ...f.run(r.generation, "true"), id: "current" };
   r.collector!.task = { id: sealed.id, claimed: "worker", result: sealed }; f.store.save(r);
-  f.engine.recover(); f.engine.report("observer", "ready", "current true", sealed.id);
-  assert.equal(f.store.get(f.id).state, "fulfilled"); f.db.close();
+  f.engine.recover();
+  assert.equal(f.store.get(f.id).runs.at(-1)?.id, sealed.id);
+  assert.throws(() => f.engine.report("observer", "ready", "current true", sealed.id), /interrupted/);
+  f.db.close();
 });
 test("expiry and cancellation revoke in-flight assignment and reject late evidence", async () => {
   for (const kind of ["expiry", "cancel"] as const) {

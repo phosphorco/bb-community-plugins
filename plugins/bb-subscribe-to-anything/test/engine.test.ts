@@ -235,10 +235,10 @@ test("changes establish a baseline, detect repeated transitions, continue after 
   await f.engine.tick(signal);
   f.engine.install("observer", {
     ...recipe,
-    evaluation: { kind: "json_changes", path: ["ready"] },
+    evaluation: { kind: "json_snapshot" },
   });
   await f.engine.tick(signal);
-  assert.equal(f.store.get(id).baseline, "false");
+  assert.equal(f.store.get(id).baseline, '{"ready":false}');
   assert.equal(f.counts().sends, 0);
   for (const value of [true, false, true]) {
     f.setOutput(JSON.stringify({ ready: value }));
@@ -377,5 +377,82 @@ test("expiry during owner lookup prevents an observer launch", async () => {
   await f.engine.tick(signal);
   assert.equal(f.store.get(id).state, "expired");
   assert.equal(f.counts().launches, 0);
+  f.db.close();
+});
+
+test("whole PR snapshots surface conflicts even with unchanged review and head", async () => {
+  const f = fixture();
+  const id = f.create("changes");
+  await f.engine.tick(signal);
+  f.engine.install("observer", { ...recipe, evaluation: { kind: "json_snapshot" } });
+  const pr = { head: "40082c3f", reviewDecision: "CHANGES_REQUESTED", reviews: [{ id: "6473696928" }] };
+  f.setOutput(JSON.stringify({ mergeable: "MERGEABLE", ...pr }));
+  await f.engine.tick(signal);
+  const initial = f.store.get(id);
+  f.advance(300000);
+  f.setOutput(JSON.stringify({ ...pr, mergeable: "MERGEABLE" }, null, 2));
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).state, "watching");
+  assert.equal(f.store.get(id).last_change_at, initial.last_change_at);
+  f.advance(300000);
+  f.setOutput(JSON.stringify({ ...pr, mergeable: "CONFLICTING" }));
+  await f.engine.tick(signal);
+  const conflict = f.store.get(id);
+  assert.equal(conflict.state, "reviewing");
+  assert.equal(f.counts().sends, 0);
+  f.engine.report("observer", "Conflict", "CONFLICTING", conflict.runs.at(-1)!.id);
+  await f.engine.tick(signal);
+  f.advance(300000);
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).state, "watching");
+  assert.equal(f.counts().sends, 1);
+  f.db.close();
+});
+
+test("invalid first snapshot cannot be reported or adopted by wait", async () => {
+  const f = fixture();
+  const id = f.create("changes");
+  await f.engine.tick(signal);
+  f.engine.install("observer", { ...recipe, evaluation: { kind: "json_snapshot" } });
+  f.setOutput("truncated");
+  await f.engine.tick(signal);
+  const invalid = f.store.get(id);
+  assert.match(invalid.problem!, /Invalid exact evidence/);
+  assert.throws(() => f.engine.report("observer", "bad", "bad", invalid.runs[0]!.id), /Invalid/);
+  f.engine.wait("observer", 30, "retry");
+  assert.equal(f.store.get(id).baseline, undefined);
+  f.advance(30000);
+  f.setOutput('{"mergeable":"MERGEABLE"}');
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).state, "watching");
+  f.advance(300000);
+  f.setOutput('{"mergeable":"CONFLICTING"}');
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).state, "reviewing");
+  f.db.close();
+});
+
+test("recovery rejects incompatible recipes and requires review across repair", async () => {
+  const f = fixture();
+  const id = f.create("changes");
+  await f.engine.tick(signal);
+  const snapshot = { ...recipe, evaluation: { kind: "json_snapshot" } };
+  f.engine.install("observer", snapshot);
+  const r = f.store.get(id);
+  Object.assign(r.recipe!, { evaluation: { kind: "json_changes", path: ["fingerprint"] } });
+  r.baseline = '"old digest"';
+  f.store.save(r);
+  f.engine.recover();
+  await f.engine.tick(signal);
+  assert.equal(f.counts().wakes, 1);
+  assert.match(f.store.get(id).problem!, /Unsupported recipe/);
+  assert.throws(() => f.engine.wait("observer", 30, "resume"), /Install/);
+  f.engine.install("observer", snapshot);
+  await f.engine.tick(signal);
+  assert.match(f.store.get(id).problem!, /replacement baseline/);
+  f.engine.install("observer", snapshot);
+  f.setOutput('{"ready":true}');
+  await f.engine.tick(signal);
+  assert.equal(f.store.get(id).problem, "candidate change");
   f.db.close();
 });

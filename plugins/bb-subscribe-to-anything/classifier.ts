@@ -1,11 +1,21 @@
+import { z } from "zod";
+import { isDeepStrictEqual } from "node:util";
 import type { Record, Run } from "./contracts.ts";
+const confidence = z.number().min(0).max(1);
+const jevResponse = z.object({
+  answers: z.object({
+    validity: z.object({ choice: z.enum(["usable", "invalid"]), confidence }),
+    condition: z.object({ choice: z.enum(["pending", "matched", "unknown"]), confidence }),
+  }),
+});
+
 export type Decision = {
-  kind: "pending" | "review";
+  kind: "pending" | "review" | "invalid";
   reason: string;
   baseline?: string;
 };
 export const MAX_INPUT_BYTES = 20000; // Complete serialized request byte cap; not an exact model token count.
-export function projected(output: string, path: string[]): string {
+function projected(output: string, path: string[]): string {
   let value: unknown = JSON.parse(output);
   for (const key of path) {
     if (
@@ -32,36 +42,33 @@ export async function classify(
   },
 ): Promise<Decision> {
   if (run.problem || run.exit_code !== 0)
-    return { kind: "review", reason: run.problem ?? "collector failed" };
-  const recipe = r.recipe!;
-  if (recipe.evaluation.kind !== "semantic") {
+    return { kind: "invalid", reason: run.problem ?? "collector failed" };
+  const recipe = r.recipe;
+  if (!recipe) throw new Error("Cannot classify without an installed recipe");
+  const evaluation = recipe.evaluation;
+  if (evaluation.kind !== "semantic") {
     try {
-      const value = projected(run.output, recipe.evaluation.path);
-      if (recipe.evaluation.kind === "json_changes") {
-        if (r.baseline === undefined)
-          return {
-            kind: "pending",
-            reason: "baseline established",
-            baseline: value,
-          };
+      if (evaluation.kind === "json_equals") {
+        const match = projected(run.output, evaluation.path) === JSON.stringify(evaluation.value);
+        return match
+          ? { kind: "review", reason: "candidate match" }
+          : { kind: "pending", reason: "exact predicate pending" };
+      }
+      const current = JSON.parse(run.output);
+      if (r.baseline === undefined) {
         return {
-          kind: value === r.baseline ? "pending" : "review",
-          reason: value === r.baseline ? "unchanged" : "candidate change",
-          baseline: value,
+          kind: r.generation > 1 ? "review" : "pending",
+          reason: r.generation > 1
+            ? "Check the replacement baseline for changes during repair"
+            : "baseline established",
+          baseline: run.output,
         };
       }
-      return {
-        kind:
-          value === JSON.stringify(recipe.evaluation.value)
-            ? "review"
-            : "pending",
-        reason:
-          value === JSON.stringify(recipe.evaluation.value)
-            ? "candidate match"
-            : "exact predicate pending",
-      };
-    } catch (e) {
-      return { kind: "review", reason: String(e) };
+      if (isDeepStrictEqual(current, JSON.parse(r.baseline)))
+        return { kind: "pending", reason: "snapshot unchanged" };
+      return { kind: "review", reason: "candidate change", baseline: run.output };
+    } catch (error) {
+      return { kind: "invalid", reason: `Invalid exact evidence. Repair the collector before reporting. ${error}` };
     }
   }
   if (r.mode === "changes" && r.baseline === undefined)
@@ -107,7 +114,7 @@ export async function classify(
       condition: {
         type: "choice",
         instructions:
-          "Does the evidence support the notification condition? In changes mode, only a NEW qualifying occurrence relative to the baseline qualifies; unchanged truth is pending. Evaluate the request, temporal facts and disclosed coverage.",
+          "Does the evidence support the notification condition? In changes mode, only a NEW qualifying occurrence relative to the baseline qualifies; unchanged truth is pending. Check each requested change independently against the original request, even if the primary status is unchanged. Respect explicit limits. Consider temporal facts and disclosed coverage.",
         criteria: {
           pending:
             "Valid evidence clearly establishes condition is not yet satisfied",
@@ -138,32 +145,16 @@ export async function classify(
     );
     if (!response.ok)
       return { kind: "review", reason: `Classifier HTTP ${response.status}` };
-    const data = (await response.json()) as {
-      answers?: {
-        validity?: { choice?: string; confidence?: number };
-        condition?: { choice?: string; confidence?: number };
-      };
-    };
-    const v = data.answers?.validity,
-      c = data.answers?.condition;
-    if (
-      v?.choice === "usable" &&
-      c?.choice === "pending" &&
-      typeof v.confidence === "number" &&
-      v.confidence >= 0.99 &&
-      v.confidence <= 1 &&
-      typeof c.confidence === "number" &&
-      c.confidence >= 0.99 &&
-      c.confidence <= 1
-    )
-      return {
-        kind: "pending",
-        reason: "Jev confident pending (experimental, not proof)",
-      };
-    return {
-      kind: "review",
-      reason: "Jev non-pending, uncertain, or malformed result",
-    };
+    const result = jevResponse.safeParse(await response.json());
+    if (!result.success)
+      return { kind: "review", reason: "Malformed Jev classification" };
+    const { validity: v, condition: c } = result.data.answers;
+    if (v.choice !== "usable" || c.choice === "unknown" ||
+        v.confidence < 0.99 || c.confidence < 0.99)
+      return { kind: "review", reason: "Jev uncertain or evidence disputed" };
+    if (c.choice === "matched")
+      return { kind: "review", reason: "Jev candidate match" };
+    return { kind: "pending", reason: "Jev confident pending (experimental, not proof)" };
   } catch (e) {
     return { kind: "review", reason: `Classifier unavailable: ${String(e)}` };
   }

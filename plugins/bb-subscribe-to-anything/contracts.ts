@@ -82,12 +82,7 @@ export const recipeSchema = z
           value: z.union([z.string(), z.number(), z.boolean(), z.null()]),
         })
         .strict(),
-      z
-        .object({
-          kind: z.literal("json_changes"),
-          path: z.array(z.string()).max(16),
-        })
-        .strict(),
+      z.object({ kind: z.literal("json_snapshot") }).strict(),
       z.object({ kind: z.literal("semantic") }).strict(),
     ]),
   })

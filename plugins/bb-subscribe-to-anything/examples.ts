@@ -1,15 +1,15 @@
 // Public starting points. Adapt coverage to the actual request before installing.
 export const EXAMPLES = [
   {
-    name: "Public GitHub PR head changes",
-    parameters: {
-      PR_API_URL: "https://api.github.com/repos/OWNER/REPO/pulls/NUMBER",
-    },
-    script:
-      'set -euo pipefail\ncurl --fail --silent --show-error --max-time 20 "$PR_API_URL" > "$SUB_WORKDIR/pr.json"\njq -e \'{url: .html_url, head: .head.sha, additions: .additions} | select(.head != null)\' "$SUB_WORKDIR/pr.json" >> "$SUB_OUTPUT"',
-    evaluation: { kind: "json_changes", path: ["head"] },
+    name: "PR progress and blockers, including conflicts on the same head",
+    parameters: { REPO: "OWNER/REPO", PR: "123" },
+    script: `set -euo pipefail
+gh pr view "$PR" --repo "$REPO" --json url,headRefOid,state,isDraft,mergeable,reviewDecision,reviews |
+  jq -ce 'select(.headRefOid and .state and .mergeable) |
+    .reviews |= map({id,state,submittedAt})' >> "$SUB_OUTPUT"`,
+    evaluation: { kind: "json_snapshot" },
     coverage:
-      "Sampled PR heads. May miss intervening heads/commits; does not establish ancestry.",
+      "Compare all returned facts. Sampled PR state and reviews only. Add checks and thread details when requested. Review transient UNKNOWN before reporting.",
   },
   {
     name: "Public deployment revision equals an exact SHA",

@@ -108,7 +108,7 @@ test("collection errors never reach classifier and malformed/API failures never 
         { ...options, fetch: fetcher },
       )
     ).kind,
-    "review",
+    "invalid",
   );
   assert.equal(calls, 0);
   assert.equal(
@@ -141,11 +141,11 @@ test("exact projection rejects missing fields and object comparisons", async () 
   };
   assert.equal(
     (await classify(r, { ...run, output: '{"other":true}' }, options)).kind,
-    "review",
+    "invalid",
   );
   assert.equal(
     (await classify(r, { ...run, output: '{"ready":{}}' }, options)).kind,
-    "review",
+    "invalid",
   );
 });
 test("zero history means none, not all retained executions", async () => {
@@ -178,5 +178,39 @@ test("semantic changes require a reviewed initial baseline without calling Jev",
     },
   });
   assert.equal(decision.kind, "review");
+  assert.equal(calls, 0);
+});
+
+test("snapshot comparisons cannot select a fingerprint or any other path", () => {
+  for (const kind of ["json_changes", "json_snapshot"]) {
+    assert.throws(() => recipeSchema.parse({
+      ...record.recipe, evaluation: { kind, path: ["fingerprint"] },
+    }));
+  }
+});
+
+test("whole snapshots compare nested data locally and reject malformed input", async () => {
+  const r = {
+    ...record,
+    mode: "changes" as const,
+    baseline: '{"reviews":[{"id":"1","state":"COMMENTED"}]}',
+    recipe: recipeSchema.parse({
+      ...record.recipe,
+      evaluation: { kind: "json_snapshot" },
+    }),
+  };
+  let calls = 0;
+  const check = (output: string) => classify(r, { ...run, output }, {
+    ...options,
+    fetch: async () => {
+      calls++;
+      return Response.json({});
+    },
+  });
+  assert.equal((await check('{"reviews":[{"state":"COMMENTED","id":"1"}]}')).kind, "pending");
+  assert.equal((await check('{"reviews":[{"id":"2","state":"COMMENTED"}]}')).kind, "review");
+  const invalid = await check("not JSON");
+  assert.equal(invalid.kind, "invalid");
+  assert.equal(invalid.baseline, undefined);
   assert.equal(calls, 0);
 });
